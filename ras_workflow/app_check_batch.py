@@ -65,6 +65,12 @@ def spacing_geometry(case):
     return geometry
 
 
+def same_sections(comparison):
+    return (bool(comparison.get('rows')) and bool(comparison.get('cross_section_differences'))
+            and not comparison.get('unmatched_baseline_profiles') and not comparison.get('unmatched_candidate_profiles')
+            and all(not row['removed_stations'] and not row['added_stations'] for row in comparison['rows']))
+
+
 def existing_checks(model):
     from .report_studies import collect
     from .river_review_report import collect as field_review
@@ -79,6 +85,9 @@ def existing_checks(model):
         else:
             for case in s['cases']:
                 if case.get('changes'):
+                    comparison = next((r for r in s['comparisons'] if r['case'] == case['id']), {})
+                    if not same_sections(comparison):
+                        continue
                     signature=tuple((v['path'],v['after']) for v in case['changes'])
                     changes[signature]=s['analysis']
     river,refs=field_review(path,summary)
@@ -143,12 +152,23 @@ def prepare_model(model, body):
             choices=body['parameters'];deferred=[]
             if any(not in_scope(row['path'],question) for row in choices):
                 raise ValueError('A selected range is outside the investigation question')
+            if question == 'boundary':
+                selected = {row['path'] for row in choices}
+                deferred = [dict(path=row['path'], reason='OUTSIDE_SELECTED_RANGES') for row in packet['parameters']
+                            if in_scope(row['path'], question) and not row['inactive'] and row['path'] not in selected]
         sources += packet['sources']
         if choices:
             options=dict(revision=model['revision'], range_token=packet['token'], parameters=choices)
             prepared = app_study.prepare_model(core.model(key),options,verified_changes=changes) if integrated else app_study.prepare_model(core.model(key),options)
             steps.append(dict(id='sensitivity', status='READY' if prepared['entry'] else 'REUSED', study=prepared['entry'],
-                reused=prepared.get('reused',[]),parameters=choices,maximum_calculations=len((prepared['plan'] or {}).get('cases',[]))))
+                reused=prepared.get('reused',[]),parameters=choices,maximum_calculations=sum(
+                    not c.get('reference_summary') for c in (prepared['plan'] or {}).get('cases',[]))))
+            if integrated:
+                steps[-1]['baseline_reference'] = model['summary']
+                if body.get('parameters') is not None:
+                    steps[-1]['range_token'] = packet['token']
+                steps[-1]['new_trials'] = [dict(case=c['id'],changes=c['changes']) for c in
+                    (prepared['plan'] or {}).get('cases',[]) if c['id'] != 'baseline']
         else:
             steps.append(dict(id='sensitivity', status='UNAVAILABLE', reason='NO_ADOPTED_RANGES', maximum_calculations=0))
     if spacing:
@@ -226,6 +246,9 @@ def start(key, body):
         review = read(ROOT/active['review']['path'])
         if review['plan'] != entry or review.get('confirmed') is not True:
             raise ValueError('Original batch confirmation differs')
+        for step in plan['steps']:
+            if step.get('baseline_reference') and step.get('study'):
+                ((ROOT/step['study']['path']).parent/'pause.json').unlink(missing_ok=True)
     else:
         confirmations = {}
         for step in plan['steps']:
@@ -238,6 +261,24 @@ def start(key, body):
     model['active_check_batch'] = active
     core.persist(model, 'CONFIRM_CHECK_BATCH', dict(batch=active))
     return core.launch(key, 'check-batch')
+
+
+def request_pause(key, body):
+    model = core.model(key)
+    active = model.get('active_check_batch') or {}
+    if (model.get('phase') != 'CHECK_BATCH_SENSITIVITY' or model.get('status') != 'PROCESSING'
+            or body.get('token') != (active.get('plan') or {}).get('sha256')):
+        raise ValueError('This sensitivity batch is no longer running')
+    plan = validate(model, active['plan'])
+    step = next(s for s in plan['steps'] if s['id']=='sensitivity')
+    if not step.get('baseline_reference') or not intact([active['review']]):
+        raise ValueError('This batch does not support pausing between cases')
+    review = read(ROOT/active['review']['path'])
+    if review['plan'] != active['plan'] or model['active_study']['review'] != review['studies']['sensitivity']:
+        raise ValueError('Sensitivity confirmation differs')
+    path = (ROOT/step['study']['path']).parent/'pause.json'
+    save(path,dict(study=step['study'], review=review['studies']['sensitivity']))
+    return dict(requested=True)
 
 
 def execute(key):
@@ -269,6 +310,16 @@ def execute(key):
             if not intact([confirmation]):
                 raise ValueError('Child study confirmation changed')
             study.reviewed(step['study']['path'], confirmation['path'])
+            # Export can fail after a signed-off run has already been cited by a report.
+            # Authenticate that analysis without rewriting its journal or changing its hash.
+            completed = journal['steps'].get(step['id'], {})
+            if step.get('baseline_reference') and completed.get('status') == 'COMPLETED':
+                from .report_studies import collect
+                summary_path = ROOT/model['summary']['path']
+                prior = completed['analysis']
+                if not intact([prior]) or not any(s['analysis']==prior for s in collect(summary_path,read(summary_path))[0]):
+                    raise ValueError('Restore the verified sensitivity analysis before refreshing delivery')
+                continue
             model = core.model(key)
             model.update(status='PROCESSING', phase='CHECK_BATCH_'+step['id'].upper(),
                          active_study=dict(study=step['study'], review=confirmation))
@@ -276,6 +327,12 @@ def execute(key):
             record(step['id'], 'RUNNING')
             # The study runner authenticates completed native cases on retry.
             result = study.run(step['study']['path'], confirmation['path'])
+            if result['status'] == 'PAUSED':
+                record(step['id'], 'PAUSED')
+                journal.update(status='PAUSED'); save(path, journal)
+                model.update(status='RESULTS_READY', phase='CHECK_BATCH_PAUSED', errors=[])
+                core.persist(model, 'CHECK_BATCH_PAUSED')
+                return
             analysis = item((ROOT/step['study']['path']).parent/'analysis.json')
             if result['status'] == 'INCOMPLETE' or result.get('failed_cases'):
                 record(step['id'], 'INCOMPLETE', analysis=analysis)
@@ -332,13 +389,20 @@ def question_result(plan, execution, studies):
              for r in step.get('reused',[]) }
     rows=[];matched=set()
     for study in studies:
+        if study.get('coverage') or study.get('convergence'):
+            continue
         ref=study['analysis']
         cases={c['id']:tuple((v['path'],v['after']) for v in c.get('changes',[])) for c in study['cases']}
         for r in response([study],threshold):
             key=(ref['sha256'],cases[r['case']])
+            if 'new_trials' in step and not same_sections(next(c for c in study['comparisons'] if c['case']==r['case'])):
+                continue
             if (ref==fresh or key in reused) and all(in_scope(p,options['question']) for p in r['paths']):
                 rows.append(r);matched.add(key)
     complete=bool(rows) and reused<=matched and records.get('status') in ('COMPLETED','REUSED') and not plan.get('deferred_parameters')
+    if 'new_trials' in step:
+        expected = {tuple((v['path'],v['after']) for v in c['changes']) for c in step['new_trials']}
+        complete = complete and expected <= {sig for digest,sig in matched if fresh and digest == fresh['sha256']}
     status='INSUFFICIENT_EVIDENCE' if not complete else 'FIELD_REVIEW_BEFORE_ANOTHER_BATCH' if any(r['affected'] for r in rows) else 'STOP_WITHIN_TESTED_RANGE'
     return dict(question=options['question'],status=status,threshold_ft=threshold,basis=options.get('threshold_basis'),
                 cases=rows,deferred=plan.get('deferred_parameters',[]))

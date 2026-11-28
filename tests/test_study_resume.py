@@ -86,5 +86,31 @@ class StudyResumeTests(unittest.TestCase):
         self.assertEqual(result['summary'],{'path':'fresh-summary'})
         self.assertEqual((verified,recovered),(0,0))
 
+    def test_interrupted_after_native_checkpoint_recovers_without_another_solver(self):
+        self.addCleanup(self.temp.cleanup)
+        folder=Path(self.temp.name); dest=folder/'jobs'/'attempt'
+        save(dest/'summary.json',dict(hydraulics={'run_id':'original'}))
+        original=study.read
+        def load(path):
+            if Path(path)==folder/'state.json':
+                return dict(latest_attempt=study.rel(dest))
+            return original(path)
+        with patch.object(study,'read',side_effect=load):
+            row,_,verified,_=self.run_case(dict(id='baseline',status='IN_PROGRESS'),folder=folder)
+        self.assertEqual(row['summary'],item(dest/'summary.json'))
+        self.assertFalse(row['solver_started'])
+        self.assertEqual(verified,2)
+
+    def test_historical_coverage_only_accepts_exact_legacy_diagnostics(self):
+        from ras_workflow.report_studies import coverage_matches
+        old=dict(status='LIMIT',cases=[dict(id='repair_1',diagnostics=dict(warnings=2))])
+        current=copy.deepcopy(old)
+        current['cases'][0]['diagnostics'].update(wet_ends=[],severity={'WARNING':2})
+        self.assertTrue(coverage_matches(old,current))
+        old['cases'][0]['diagnostics']['warnings']=0
+        self.assertFalse(coverage_matches(old,current))
+        old['cases'][0]['diagnostics'].update(warnings=2,wet_ends=[])
+        self.assertFalse(coverage_matches(old,current))
+
 
 if __name__ == '__main__': unittest.main()

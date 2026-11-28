@@ -61,6 +61,25 @@ class ReturnedEvents(unittest.TestCase):
 
 
 class BoundedQuestion(unittest.TestCase):
+    def test_all_confirmed_ends_and_full_sections_required(self):
+        ref=dict(sha256='trial')
+        def case(name, side):
+            return dict(id=name,changes=[dict(path='boundary_slopes.'+side,after=.01)])
+        upstream=case('high1','upstream'); downstream=case('high2','downstream')
+        def comparison(c):
+            return dict(case=c['id'],rows=[dict(removed_stations=[],added_stations=[])],
+                        cross_section_differences=[dict(profile='Q100',station='100',delta_wse_ft=.05)])
+        s=dict(analysis=ref,cases=[upstream,downstream],comparisons=[comparison(upstream)])
+        plan=dict(options=dict(question='boundary'),steps=[dict(id='sensitivity',new_trials=[upstream,downstream])])
+        def verdict():
+            coverage=dict(coverage={'status':'REVIEW'},cases=[dict(changes=[{'station':'100'}])])
+            return question_result(plan,dict(sensitivity=dict(status='COMPLETED',analysis=ref)),[coverage,s])['status']
+        self.assertEqual(verdict(),'INSUFFICIENT_EVIDENCE')
+        ds=comparison(downstream);s['comparisons'].append(ds)
+        self.assertEqual(verdict(),'STOP_WITHIN_TESTED_RANGE')
+        ds['rows'][0]['removed_stations']=['200']
+        self.assertEqual(verdict(),'INSUFFICIENT_EVIDENCE')
+
     def test_other_studies_do_not_clear_a_boundary_question(self):
         self.assertFalse(in_scope('scenario.channel_n','boundary'))
         ref=dict(sha256='fresh');path='boundary_slopes.downstream'

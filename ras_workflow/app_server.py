@@ -236,9 +236,10 @@ def create():
                     elif route=='next-review':
                         from .app_next_review import queue
                         result=queue(key,body)
-                    elif route in ('checks-prepare','checks-start'):
+                    elif route in ('checks-prepare','checks-start','checks-pause'):
                         from . import app_check_batch
-                        result=(app_check_batch.prepare if route=='checks-prepare' else app_check_batch.start)(key,body)
+                        result={'checks-prepare':app_check_batch.prepare,'checks-start':app_check_batch.start,
+                                'checks-pause':app_check_batch.request_pause}[route](key,body)
                     elif route=='study-suggest':
                         from .sensitivity_ranges import suggest
                         result=suggest(key,body)

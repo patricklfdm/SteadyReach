@@ -83,6 +83,13 @@ def prepare(project, scenario_id, specification, output):
         prepared.append((c['id'], g, s, changes, c['topic']))
     folder = safe_path(ROOT, output); folder.mkdir(parents=True, exist_ok=False)
     source_inputs = dependencies(path, config); rows = []
+    reference = spec.get('computed_baseline')
+    if reference:
+        if reference not in spec['sources'] or kind != config['case_kind']:
+            raise ValueError('Baseline must belong to the reviewed edition')
+        _, _, native = verified_case(dict(summary=reference), path, config)
+        if native['scenario_id'] != scenario_id or native['project_id'] != config['project_id']:
+            raise ValueError('Baseline scenario or project differs')
     for name, g, s, changes, topic in prepared:
         dest = folder/'cases'/name; dest.mkdir(parents=True)
         c = copy.deepcopy(config); c['case_kind'] = kind
@@ -99,6 +106,8 @@ def prepare(project, scenario_id, specification, output):
         g['parameter_study'] = dict(specification=item(spec_path), case=name, changes=changes, case_kind=kind)
         save(dest/'geometry.json', g); save(dest/'project.draft.json', c)
         rows.append(dict(id=name, topic=topic, changes=changes, draft=item(dest/'project.draft.json'), geometry=item(dest/'geometry.json')))
+        if reference and name == 'baseline':
+            rows[-1].update(reference_summary=reference, reference_project=item(path))
     plan = dict(schema_version='1.0', status='DRAFT_REQUIRES_REVIEW', id=spec['id'], project_id=config['project_id'],
                 case_kind=kind, scenario_id=scenario_id, created_utc=utc(), specification=item(spec_path),
                 source_inputs=source_inputs, evidence=spec['sources'], measurement_topics=topics, cases=rows,
@@ -127,6 +136,14 @@ def report_retry_candidate(record):
     errors=record.get('errors') or []
     return bool(record.get('status')=='FAILED' and record.get('summary') and errors
                 and all(str(e).startswith('Report:') for e in errors))
+
+
+def case_project(case):
+    if case.get('reference_project'):
+        if case['id'] != 'baseline' or case['changes'] or not intact([case['reference_project']]):
+            raise ValueError('Referenced baseline project changed')
+        return safe_path(ROOT, case['reference_project']['path'])
+    return (ROOT/case['draft']['path']).parent/'project.json'
 
 
 def verified_case(record, project, config):
@@ -160,6 +177,19 @@ def run_case(sp, study, rp, review, case, journal, journal_path, timeout):
     """Execute one source-bound case and persist its progress through normal CLI entry."""
     from .cli import execute
     dest = (ROOT/case['draft']['path']).parent; c = read(ROOT/case['draft']['path'])
+    if case.get('reference_summary'):
+        project = case_project(case)
+        reference = case['reference_summary']
+        if reference not in study['evidence']:
+            raise ValueError('Baseline differs from the confirmed edition')
+        _, _, hyd = verified_case(dict(summary=reference), project, read(project))
+        if hyd['scenario_id'] != study['scenario_id'] or hyd['project_id'] != study['project_id']:
+            raise ValueError('Referenced baseline scenario differs')
+        record = dict(id='baseline', status='COMPUTED', summary=reference, run_id=hyd['run_id'],
+                      solver_started=False, reused_calculation=True, finished_utc=utc(), errors=[])
+        journal['cases'] = [r for r in journal['cases'] if r['id'] != 'baseline'] + [record]
+        save(journal_path, journal)
+        return record
     geometry_hash=case['geometry']['sha256']
     if study.get('analysis_kind') in ('section_spacing','coverage_repair','river_geometry_comparison','native_warning_review','river_factor_diagnostic'):
         from .section_spacing import confirm_geometry
@@ -177,6 +207,16 @@ def run_case(sp, study, rp, review, case, journal, journal_path, timeout):
         if p.exists() and read(p) != content: raise ValueError('Approved study configuration changed: ' + rel(p))
         if not p.exists(): save(p, content)
     previous=next((r for r in journal['cases'] if r['id']==case['id']),{})
+    if previous.get('status') == 'IN_PROGRESS' and not previous.get('summary') and (dest/'state.json').is_file():
+        state = read(dest/'state.json')
+        # The calculation checkpoint is durable before report export and before
+        # the outer journal is finalized. Only inspect this case's own latest job.
+        attempt = safe_path(ROOT, state['latest_attempt'])
+        if attempt.parent == dest/'jobs' and (attempt/'summary.json').is_file():
+            candidate = dict(summary=item(attempt/'summary.json'))
+            if read(attempt/'summary.json').get('hydraulics'):
+                verified_case(candidate, dest/'project.json', c)
+                previous = dict(previous, **candidate, resume_native=True)
     resume_native = (previous.get('status') == 'COMPUTED' or report_retry_candidate(previous)
                      or previous.get('resume_native') is True)
     record = dict(id=case['id'], status='IN_PROGRESS', started_utc=utc())
@@ -239,6 +279,12 @@ def run_fixed(sp, study, rp, review, timeout):
         journal = previous or dict(study=item(sp), review=item(rp), status='IN_PROGRESS', cases=[], started_utc=utc())
         journal['status'] = 'IN_PROGRESS'; save(journal_path, journal)
         for case in study['cases']:
+            if (study['cases'][0].get('reference_summary') and case['id'] != 'baseline'
+                    and (folder/'pause.json').is_file()):
+                if read(folder/'pause.json') != dict(study=journal['study'], review=journal['review']):
+                    raise ValueError('Pause request belongs to a different batch')
+                journal['status'] = 'PAUSED'; save(journal_path, journal)
+                return dict(status='PAUSED')
             run_case(sp, study, rp, review, case, journal, journal_path, timeout)
         journal.update(status='COMPUTED' if all(r['status'] == 'COMPUTED' for r in journal['cases']) else 'INCOMPLETE', finished_utc=utc())
         save(journal_path, journal)
@@ -289,10 +335,13 @@ def analyze(study_path, review_path):
         if not hyd or summary['configuration']['case_kind'] != study['case_kind']:
             raise ValueError('Study result kind or computation mismatch')
         # Bind each result to this study's own configuration and authorization.
-        expected_config = read((ROOT/c['draft']['path']).parent/'project.json')
+        project = case_project(c)
+        if c.get('reference_summary') and r['summary'] != c['reference_summary']:
+            raise ValueError('Baseline run differs from confirmed reference')
+        expected_config = read(project)
         if summary['configuration'] != expected_config: raise ValueError('Study result configuration mismatch')
         solver = ROOT/hyd['raw_hdf']['path']; manifest = read(solver.parent.parent/'manifest.json')
-        if manifest['source_inputs'] != dependencies((ROOT/c['draft']['path']).parent/'project.json', expected_config):
+        if manifest['source_inputs'] != dependencies(project, expected_config):
             raise ValueError('Solver used different study case inputs')
         if not intact(manifest['source_inputs'] + manifest['input_snapshots'] + manifest['outputs']):
             raise ValueError('Study solver evidence changed')

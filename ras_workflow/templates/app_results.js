@@ -135,6 +135,7 @@ function warningCoverageLabel(value){
  return labels[value||'NOT_EXPORTED']||String(value);
 }
 function batchHeadline(m){
+ if(m.job?.action==='check-batch'&&m.check_batch_progress?.status==='PAUSED')return tr('Boundary and parameter trials paused. Resume with the saved confirmation.','参数试算已暂停，可沿用原确认继续。');
  if(!['check-batch','study'].includes(m.job?.action)||!(['FAILED','INTERRUPTED'].includes(m.job.status)||m.status==='INTERRUPTED'||m.check_batch_progress?.status==='INCOMPLETE'))return '';
  const available=m.results?.run_id;
  return (available?(m.scenario||'').toUpperCase()+tr(' results available. ',' 结果可查看。'):'')+tr('Follow-up checks are incomplete.','后续复核批次未完成。');

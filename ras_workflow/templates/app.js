@@ -425,7 +425,7 @@ async function pollProject(id){
  }
 }
 async function open(id){const request=++viewRequest,changed=current?.id!==id,wasProcessing=!changed&&current?.status==='PROCESSING';clearTimeout(poll);const next=await api('project/'+id);if(viewRequest!==request)return;if(wasProcessing&&next.status==='PROCESSING'&&document.getElementById('task-progress')){
- const changed=[ 'phase','job','check_batch_progress','study_progress' ].some(key=>JSON.stringify(current[key])!==JSON.stringify(next[key]));
+ const changed=[ 'phase','job','check_batch_progress','study_progress','pause_between_cases' ].some(key=>JSON.stringify(current[key])!==JSON.stringify(next[key]));
  current=next;if(changed)updateProcessing(next);poll=setTimeout(()=>pollProject(id),2500);return;
  }
  if(next.parent_revision&&!readDraft(draftKey('edition',id))){
@@ -444,6 +444,11 @@ function updateProcessing(m){
  const region=document.getElementById('task-progress');
  region.replaceChildren();region.append(el('p',m.phase?.startsWith('CHECK_BATCH_')?checkStepName(m.phase.slice(12).toLowerCase()):({RUN:tr('Starting HEC-RAS','正在启动 HEC-RAS'),HEC_RAS_REPORTS_DELIVERY:tr('Calculating and preparing reports and maps','正在计算并制作报告与地图'),PREPARE:tr('Preparing model inputs','正在准备模型输入')})[m.phase]||m.phase));if(m.check_batch_progress)renderCheckBatchProgress(region,m.check_batch_progress);if(m.study_progress)renderStudyProgress(region,m.study_progress);
  document.getElementById('task-record').textContent=JSON.stringify(m.job,null,2);
+ if(m.pause_between_cases==='available')region.append(button('Pause after the current trial','完成当前工况后暂停',async()=>{
+  await api('checks-pause',{id:m.id,token:m.active_check_batch.plan.sha256});
+  notify(tr('Pause requested. The current trial can finish.','已请求暂停，当前工况会先完成。'));await open(m.id);
+ }));
+ if(m.pause_between_cases==='requested')region.append(el('p',tr('Pause requested. Completed trials will be kept.','已请求暂停，已完成的工况将保留。'),'status'));
 }
 function render(){const m=current;rememberView({project:m.id,page:'model'});shell(m.results?3:m.status==='PROCESSING'&&m.job?.action==='run'?2:1);const screen=$('#screen');
  const [title,edition]=editionHeading(m);

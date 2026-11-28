@@ -17,6 +17,7 @@ function checkBatchReason(reason){return {NO_ADOPTED_RANGES:tr('No adopted sourc
 function renderCheckBatch(parent){
  if(current.native_review)return;
  const options=current.check_batch_preview?.plan.options||{};
+ const selectedRanges=current.check_batch_preview?.plan.steps.find(s=>s.range_token);
  const box=details(parent,'Prepare checks and delivery together','集中准备检查与交付',!!current.check_batch_preview);box.id='qa-tool-check-batch';
  box.append(el('p',tr('Prepare documented sensitivity ranges and warning-based nested spacing for this exact baseline. Review the full preview and confirm once; the program runs the available checks in order and refreshes reports plus Complete/Minimal packages. It does not select a preferred boundary or replace the baseline geometry.','为当前基准集中准备有依据的敏感性范围和警告驱动的嵌套加密。核对完整预览并确认一次，程序顺序运行适用检查，随后更新报告和 Complete／Minimal 包；不自动选择边界值或替换基准几何。')));
  const range=check(box,'Include already adopted parameter ranges','纳入已经采用的参数范围',options.sensitivity??true,()=>reset());
@@ -27,7 +28,7 @@ function renderCheckBatch(parent){
  const grid=el('div',undefined,'grid');box.append(grid);
  const questions=[['combined','Choose checks together','组合选择'],['boundary','How far does boundary influence extend?','边界影响传到哪条断面？'],['roughness','Where does roughness affect stage?','糙率会改变哪些断面的水位？']];
  if(isRiver)questions.push(['spacing','Does section refinement stabilize stage?','加密后水位是否稳定？'],['geometry','Does changing extent or orientation alter flow?','断面范围或方向是否影响过流？']);
- const question=field(grid,'checks-question','Question to answer','本次要回答的问题',options.question||'combined','select',questions);
+ const question=field(grid,'checks-question','Question to answer','本次要回答的问题',options.question||(isRiver&&current.parent_revision?'boundary':'combined'),'select',questions);
  const threshold=field(grid,'checks-threshold','Optional project stage threshold (ft)','项目水位门槛（ft，选填）',options.threshold_ft??'','number');threshold.min=0;threshold.step='any';
  const basis=field(grid,'checks-threshold-basis','Source or reason for this threshold','门槛来源或用途依据',options.threshold_basis||'','text');
  function scopeQuestion(){
@@ -56,7 +57,8 @@ function renderCheckBatch(parent){
  for(const input of [limit,rounds,width,budget,threshold,basis])input.addEventListener('input',reset);
  box.append(button('Prepare checks and delivery preview','生成检查与交付预览',async()=>{
   const id=current.id;
-  const response=await api('checks-prepare',{id,revision:current.revision,sensitivity:range.checked,spacing:spacing.checked,geometry:!!geometry?.checked,integrated:integrate.checked,spacing_scope:scope?.value||'automatic',
+  const savedRanges=range.checked&&selectedRanges&&options.question===question.value?{parameters:selectedRanges.parameters,range_token:selectedRanges.range_token}:{};
+  const response=await api('checks-prepare',{id,revision:current.revision,...savedRanges,sensitivity:range.checked,spacing:spacing.checked,geometry:!!geometry?.checked,integrated:integrate.checked,spacing_scope:scope?.value||'automatic',
    question:question.value,threshold_ft:['boundary','roughness'].includes(question.value)&&threshold.value!==''?Number(threshold.value):null,threshold_basis:basis.value,
    maximum_intervals:Number(limit.value),maximum_rounds:Number(rounds.value),maximum_width_ft:Number(width.value),calculation_budget:budget.value===''?null:Number(budget.value)});
   if(current?.id!==id)throw Error(tr('Project changed; reopen this preview.','项目已改变，请重新打开预览。'));
@@ -69,6 +71,10 @@ function renderCheckBatch(parent){
   previewBox.append(el('p',tr('Total limit: ','总上限：')+plan.maximum_calculations+tr(' real case calculations, followed by report/package export. Saved manual controls are retained; all test ranges and new banks remain conditional.',' 个真实工况计算，随后导出报告／交付包。保留人工控制；试算范围与新增岸站仍属条件性输入。'),'warning'));
   if(plan.deferred_parameters?.length){const d=details(previewBox,'Ranges not selected automatically','未自动选择的范围');table(d,[tr('Parameter','参数'),tr('Reason','原因')],plan.deferred_parameters.map(r=>[typeof sensitivityParameterLabel==='function'?sensitivityParameterLabel(r.path):r.path,r.reason]));}
   for(const step of plan.steps){
+   if(step.baseline_reference){
+    previewBox.append(el('p',tr('Current edition baseline verified. New one-factor trials: ','已核验本版基准。需新增的单因素工况数为 ')+step.new_trials.length,'status'));
+    if(step.new_trials.length)table(previewBox,[tr('Parameter','参数'),tr('Baseline','本版基准'),tr('Trial','试算值')],step.new_trials.flatMap(c=>c.changes.map(v=>[typeof sensitivityParameterLabel==='function'?sensitivityParameterLabel(v.path):v.path,v.before,v.after])));
+   }
    if(step.reused?.length)previewBox.append(el('p',tr('Verified cases reused','已核验并复用的工况')+' · '+step.reused.map(r=>r.changes.map(c=>c.path+'='+c.value).join(', ')).join(' / ')));
    const sub=proposal.studies?.[step.id];if(!sub)continue;
    if(step.id==='geometry'){
@@ -90,7 +96,8 @@ function renderCheckBatch(parent){
  if(proposal)show();
  const progress=current.check_batch_progress;
  if(progress)renderCheckBatchProgress(box,progress);
- if(current.active_check_batch&&(['QUEUED','INCOMPLETE'].includes(progress?.status)||current.status==='INTERRUPTED'))box.append(button('Resume checks and delivery','继续未完成的检查与交付',async()=>{
+ if(progress?.status==='PAUSED')box.append(el('p',tr('Paused between trials. Resume uses the saved confirmation and verifies completed results.','批次已在工况之间暂停。继续时将沿用已保存的确认，并核验已完成的结果。'),'status'));
+ if(current.active_check_batch&&(['QUEUED','INCOMPLETE','PAUSED'].includes(progress?.status)||current.status==='INTERRUPTED'))box.append(button('Resume checks and delivery','继续未完成的检查与交付',async()=>{
   await api('checks-start',{id:current.id,revision:current.revision,token:current.active_check_batch.plan.sha256,retry:true,confirmed:true});await open(current.id);
  }));
 }

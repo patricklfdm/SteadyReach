@@ -41,5 +41,12 @@ const context=vm.createContext({current:{id:'trial',revision:1},lang:'en',tr:en=
  context.renderSuggestedSensitivity(element());
  await assert.rejects(buttons.get('Confirm and run selected sensitivity cases')(),/confirm/);
  assert.ok(messages.some(m=>m.includes('not started')));
+ context.current.parent_revision={id:'parent'};
+ context.openGuidanceTool=key=>assert.equal(key,'check-batch');
+ await buttons.get('Prepare selected cases for one confirmation')();
+ assert.equal(calls.at(-1).route,'checks-prepare');
+ assert.equal(calls.at(-1).body.integrated,true);
+ assert.equal(calls.at(-1).body.question,'boundary');
+ assert.equal(calls.at(-1).body.parameters[0].low,.0015);
  console.log('Suggested range selection, edit invalidation, language persistence and final confirmation PASS');
 })().catch(error=>{console.error(error);process.exitCode=1;});

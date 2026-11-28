@@ -24,6 +24,9 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,'../ras_workflow/templates/a
  assert.equal(calls.at(-1).body.retry,true);assert.equal(calls.at(-1).body.token,'original');
  context.current.check_batch_progress={status:'QUEUED',steps:{}};buttons.clear();context.renderCheckBatch(element());
  assert.ok(buttons.has('Resume checks and delivery'));
+ context.current.check_batch_progress={status:'PAUSED',steps:{sensitivity:{status:'PAUSED'}}};
+ buttons.clear();context.renderCheckBatch(element());await buttons.get('Resume checks and delivery')();
+ assert.equal(calls.at(-1).body.token,'original');assert.equal(calls.at(-1).body.retry,true);
  context.current.check_batch_preview.plan.options={sensitivity:false,spacing:true,maximum_intervals:7,maximum_rounds:0,maximum_width_ft:1500};
  context.renderCheckBatch(element());
  assert.equal(fields.get('checks-intervals').value,7);assert.equal(fields.get('checks-rounds').value,0);

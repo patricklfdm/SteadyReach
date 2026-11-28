@@ -66,6 +66,14 @@ function renderSuggestedSensitivity(parent){
     if(!selected.length||selected.length>packet.maximum_parameters)throw Error(tr('Select one to four parameters.','请选择一至四项参数。'));
     if(selected.some(v=>!v.low.value.trim()||!v.high.value.trim()))throw Error(tr('Enter both bounds for each selected parameter.','请填写每个所选参数的两个范围端值。'));
     const parameters=selected.map(v=>({path:v.row.path,option_id:v.state.option_id||null,low:Number(v.low.value),high:Number(v.high.value)}));
+    const boundaryOnly=parameters.every(p=>p.path.startsWith('boundary_slopes.')||p.path.startsWith('boundaries.'));
+    if(current.parent_revision||(current.model_type==='river'&&boundaryOnly)){
+     const question=boundaryOnly?'boundary':parameters.every(p=>p.path.startsWith('scenario.'))?'roughness':'combined';
+     await api('checks-prepare',{id:current.id,revision:current.revision,range_token:packet.token,parameters,
+      question,integrated:true,sensitivity:true,geometry:false,spacing:false});
+     await open(current.id);openGuidanceTool('check-batch');
+     notify(tr('Review the verified baseline and missing trials together.','请集中核对本版基准及待补跑工况。'));return;
+    }
     const result=await api('study-prepare',{id:current.id,revision:current.revision,range_token:packet.token,parameters});
     current.pending_study=result.entry;current.pending_study_plan=result.plan;showPlan(result);
     notify(tr('Cases prepared. Review the values and confirm below; the solver has not started.','工况已准备，请核对下方数值并确认；求解器尚未启动。'));

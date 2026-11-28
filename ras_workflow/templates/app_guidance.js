@@ -293,6 +293,7 @@ function renderIssueFollowup(parent,assessment){
   }
   if(brief.next_decision.code==='VERIFY_OUTLET_INFLUENCE'||brief.next_decision.code==='VERIFY_FLOW_PATH'){
    const outlet=brief.next_decision.code==='VERIFY_OUTLET_INFLUENCE';
+   if(outlet&&current.parent_revision)actions.append(button('Review missing boundary trials','核对本修订版缺少的边界试算',()=>openGuidanceTool('check-batch')));
    actions.append(button(outlet?'Request the event boundary record':'Request floodplain and opening surveys',outlet?'索取同期边界记录':'索取漫滩断面和开口测量',()=>openGuidanceTool('field-feedback')));
   }else purposeAction(actions,{action:{tool:brief.followup.tool}});
   actions.append(button('Review returned evidence','核对回传资料',()=>openGuidanceTool('return')),

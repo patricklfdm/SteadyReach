@@ -2,10 +2,26 @@
 from .common import ROOT, intact, item, read, safe_path
 
 
+def coverage_matches(saved, verified):
+    if saved == verified:
+        return True
+    # Early exports predate the paired severity and wet-end diagnostic fields.
+    extras = {'severity', 'wet_ends'}
+    rows = saved.get('cases', [])
+    if not rows or any(extras.intersection(row.get('diagnostics', {})) for row in rows):
+        return False
+    projected = []
+    for row in verified['cases']:
+        if 'diagnostics' in row:
+            row = dict(row, diagnostics={k:v for k,v in row['diagnostics'].items() if k not in extras})
+        projected.append(row)
+    return saved == dict(verified, cases=projected)
+
+
 def collect(summary_path, summary):
     from .inputs import dependencies
     from .qa import compare
-    from .study import reviewed
+    from .study import case_project, reviewed
     target = item(summary_path)
     # Search only the baseline's project, excluding studies of prior revisions.
     project = safe_path(ROOT, 'projects/' + summary['configuration']['project_id'])
@@ -22,8 +38,9 @@ def collect(summary_path, summary):
                 continue
             from .coverage_study import analyze
             actual = analyze(study_entry['path'], analysis['review']['path'], save_result=False)
-            if actual != analysis:
+            if not coverage_matches(analysis, actual):
                 raise ValueError('Coverage batch assessment differs from verified computation evidence')
+            analysis = actual
             studies.append(dict(analysis=item(path), coverage=analysis, cases=analysis['cases'],
                                 comparisons=[], hydraulic_qa='REVIEW_REQUIRED', engineering_acceptance='NOT_ASSESSED'))
             sources += [item(path), study_entry, analysis['review'], analysis['execution'], plan['specification']]
@@ -48,7 +65,9 @@ def collect(summary_path, summary):
             if record['status'] != 'COMPUTED' or not intact([record['summary']]):
                 raise ValueError('Sensitivity case is not an intact computation')
             result = read(ROOT / record['summary']['path']); h = result['hydraulics']
-            config_path = (ROOT / case['draft']['path']).parent / 'project.json'
+            config_path = case_project(case)
+            if case.get('reference_summary') and record['summary'] != case['reference_summary']:
+                raise ValueError('Sensitivity baseline reference differs')
             config = read(config_path)
             if result['configuration'] != config: raise ValueError('Sensitivity configuration mismatch')
             manifest_path = (ROOT / h['raw_hdf']['path']).parent.parent / 'manifest.json'

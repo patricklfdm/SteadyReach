@@ -608,6 +608,8 @@ def view(key,detail=True):
             if journal['study']!=active['study'] or journal['review']!=active['review']:raise ValueError('Study progress identity changed')
             records={row['id']:row for row in journal['cases']}
         cases=plan['cases']
+        if result.get('phase') == 'CHECK_BATCH_SENSITIVITY' and cases and cases[0].get('reference_summary'):
+            result['pause_between_cases'] = 'requested' if (journal_path.parent/'pause.json').is_file() else 'available'
         waiting='QUEUED'
         if plan.get('analysis_kind')=='native_warning_review':
             cases=[dict(id=f'trial_{i:02d}') for i in range(1,plan['policy']['maximum_rounds']+1)]
