@@ -472,6 +472,9 @@ function renderGuidance(parent,reviewPage=parent){
    const data=await request;
    if(!content.isConnected||current?.id!==id||current.summary?.sha256!==hash||current.revision!==edition)return;
    current.station_use_limits=data.assessment?.purpose_decision?.use_limits;
+   current.choiceNeedsEvidence=!!data.assessment?.edition_brief?.edition_advice;
+   current.hasBaselineDecision=!!data.assessment?.edition_brief?.selected_advice;
+   document.getElementById('recipient-action')?.dispatchEvent(new Event('iteration-updated'));
    document.getElementById('qa-tool-atlas')?.dispatchEvent(new Event('station-use-ready'));
    assessment.replaceChildren();
    secondary.replaceChildren();if(data.assessment)showResultAssessment(assessment,data.assessment,secondary);

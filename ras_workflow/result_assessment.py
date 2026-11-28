@@ -168,6 +168,8 @@ def boundary_findings(studies, hyd, target, inventory, selection, feedback=None)
     cases=[]
     directions=set()
     for study in studies:
+        if study.get('coverage') or study.get('convergence'):
+            continue
         for case in study['cases']:
             changes=case.get('changes',[])
             if len(changes)!=1:continue
@@ -399,7 +401,15 @@ def assess(model, path, summary, diagnostics, studies, guidance):
     from .edition_brief import build as edition_brief
     from .review_decisions import site_steps
     result['review_steps']=site_steps(scope,reviewed_events,studies) if is_river else []
-    result['edition_brief']=edition_brief(summary,result['purpose_decision'],reviewed_events,result['review_steps'],comparison,studies)
+    from .app_check_batch import reported_question
+    question=None
+    if model.get('latest_question'):
+        try:
+            question,refs=reported_question(path,summary,studies)
+            result['sources'].extend(refs)
+        except EVIDENCE_ERRORS as error:
+            return unverified(str(error))
+    result['edition_brief']=edition_brief(summary,result['purpose_decision'],reviewed_events,result['review_steps'],comparison,studies,question)
     result['evidence_hash'] = digest({k:v for k,v in result.items() if k!='assessed_utc'})
     return result
 

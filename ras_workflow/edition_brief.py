@@ -4,7 +4,7 @@ from .river_observations import holdout_stages
 from .validation_plan import usable
 
 
-def build(summary, decision, events, steps=(), comparison=None, studies=()):
+def build(summary, decision, events, steps=(), comparison=None, studies=(), question=None):
     h = summary['hydraulics']
     config = summary.get('configuration') or {}
     scope = config.get('production_scope') or {}
@@ -59,24 +59,38 @@ def build(summary, decision, events, steps=(), comparison=None, studies=()):
     from .delivery_templates import delivery_row
     contract = delivery_row(scope)
     next_decision = recommendation(decision, steps, comparison, studies, summary)
-    from .issue_followup import baseline_investigation, first_action, inherited_row, route, selection_row
-    retained = baseline_investigation(summary)
+    from .issue_followup import baseline_choice, first_action, inherited_row, route, selection_row
+    from .edition_advice import build as edition_advice
+    chosen = baseline_choice(summary)
+    retained = (chosen or {}).get('investigation')
     if retained and retained['code'] != 'REGISTER_CRITERIA':
         next_decision = retained
     source_issue = inherited_row(summary)
-    selected = selection_row(summary)
+    selected = selection_row(summary, chosen)
+    advice = edition_advice(summary,comparison,question,studies)
+    if (not retained and question and question.get('question')=='boundary' and
+            next_decision.get('code') not in ('CHECK_FIELD_CONTROL','KEEP_REFERENCE','RESTORE_COMPARISON') and
+            any(c['affected'] and len(c['paths'])==1 and c['paths'][0].split('.')[1]=='downstream' for c in question['cases'])):
+        next_decision=dict(code='VERIFY_OUTLET_INFLUENCE',action=dict(tool='field-feedback'),
+            heading=dict(en='Next engineering decision',zh='下一项工程判断'),
+            en='The confirmed downstream boundary trials exceed the stage threshold. Check the event outlet control before choosing stages for delivery.',
+            zh='已确认的下游边界试算超过水位门槛，选用水位成果前须核实同期出口控制。')
+    origin_advice = (chosen or {}).get('advice')
+    advice_rows = list((advice or {}).get('rows',[]))
+    if origin_advice:
+        advice_rows += origin_advice['rows']
     followup = route(next_decision)
     first, survey = first_action(next_decision, decision, summary, bool(retained))
     return dict(run_id=h.get('run_id'), next_decision=next_decision, issue_token=digest(next_decision), followup=followup,
-                survey_task=survey, first_row_count=1+len(first), rows=[
+                survey_task=survey, edition_advice=advice, selected_advice=origin_advice,
+                first_row_count=1+len(first)+len(advice_rows)+bool(selected), rows=[
         row('Edition use', '本版用途', answer[0]+' '+decision['en'], answer[1]+decision['zh']),
-        *first,
+        *first, *advice_rows, *([selected] if selected else []),
         row('Flow and field coverage', '流量和实测范围', ' '.join((flows[0],field[0])), flows[1]+field[1]),
         row('Key assumption or limitation', '关键假设或限制', *condition),
         *([] if survey else [row('Supporting records', '其他资料依据', *follow)]),
         *([contract] if contract else []),
         *([source_issue] if source_issue else []), followup,
-        *([selected] if selected else []),
         *decision.get('use_limits', []),
         *conclusions(summary,steps,comparison),
         dict(next_decision,heading=dict(en='Evidence from the edition comparison' if retained else 'Basis for the first action',

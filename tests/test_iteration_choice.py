@@ -26,6 +26,24 @@ class IterationChoices(TestCase):
             self.models[key] = record
         self.body = dict(revision=2, summary_hash=self.models['revision']['summary']['sha256'])
 
+    def test_saved_trial_choice_requires_its_confirmation_and_immutable_decision(self):
+        directory=app_core.folder('baseline');path=directory/'summary.json'
+        common.save(path,dict(hydraulics=dict(model_type='river',run_id='test_only')))
+        m=self.models['baseline'];m['summary']=common.item(path);m['latest_question']={'sha256':'first'}
+        common.save(directory/'app.json',m)
+        body=dict(revision=2,summary_hash=m['summary']['sha256'],choice='current',advice_token='binding')
+        advice=dict(choice='wait',token='binding',rows=[],sources=[])
+        with patch('ras_workflow.edition_advice.for_model',return_value=advice):
+            with self.assertRaisesRegex(ValueError,'evidence changed'):
+                iteration_choice.choose('baseline',dict(body,advice_token='stale'))
+            rec=iteration_choice.choose('baseline',body)
+        self.assertEqual(iteration_choice.latest(m),rec)
+        self.assertTrue(app_core.model('baseline')['exports_need_refresh'])
+        self.assertEqual(iteration_choice.latest(dict(m,latest_question={'sha256':'second'}))['choice'],'unavailable')
+        snapshot=directory/'review'/'choices'/(rec['token']+'.json')
+        common.save(snapshot,dict(rec,reason='changed'))
+        self.assertEqual(iteration_choice.latest(m)['choice'],'unavailable')
+
     def test_broken_choice_can_be_replaced_without_losing_the_result(self):
         path = app_core.folder('revision')/'review'/'iteration_choice.json'
         path.parent.mkdir()

@@ -40,6 +40,12 @@ function renderIterationChoices(parent,assessment,primary){
  if(!assessment.run_id||assessment.level===0)return;
  const box=details(parent,'Choose an edition or pause this review','选择使用版本或暂停复核',false,'iteration-choice');
  guidanceTarget(box,'iteration');
+ const advice=assessment.edition_brief?.edition_advice;
+ const inherited=assessment.edition_brief?.selected_advice;
+ for(const review of [advice,inherited].filter(Boolean)){
+  if(review===inherited)box.append(el('p',tr('Evidence from the revision that selected this reference','选回本参考版的修订对比依据'),'status'));
+  for(const row of review.rows)box.append(el('h3',tr(row.heading.en,row.heading.zh)),el('p',tr(row.en,row.zh)));
+ }
  const status=el('p');status.setAttribute('role','status');
  const saved={current:tr('Working edition: this run','工作版本：本次计算'),parent:tr('Working edition: previous calculation','工作版本：上一次计算'),wait:tr('Review paused for field records','复核已暂停，等待现场资料'),review:tr('Review in progress','正在复核'),unavailable:tr('The saved edition choice needs review. Choose again before handoff.','上次使用版本的记录需要核对，请重新选择后交接。')};
  // Keep the decision visible even when the actions are collapsed.
@@ -57,7 +63,7 @@ function renderIterationChoices(parent,assessment,primary){
   if(record?.choice==='parent'){
    selected.append(button('Open selected baseline','打开选用的基准版',async()=>{
     await api('iteration-choice',{id:model.id,revision:model.revision,summary_hash:model.summary.sha256,
-     previous:record.token,choice:'parent',reason:record.reason||''});
+     previous:record.token,choice:'parent',reason:record.reason||'',advice_token:advice?.token});
     const target=record.selected;
     sessionStorage.setItem('selected-baseline/'+target.summary.sha256,JSON.stringify({id:model.id,token:record.token}));
     await open(target.project_id);
@@ -69,14 +75,19 @@ function renderIterationChoices(parent,assessment,primary){
   }
  }
  async function saveChoice(choice){
-  const record=await api('iteration-choice',{id:model.id,revision:model.revision,summary_hash:model.summary.sha256,previous:model.iteration_choice?.token||null,choice,reason:reason.value});
+  const record=await api('iteration-choice',{id:model.id,revision:model.revision,summary_hash:model.summary.sha256,previous:model.iteration_choice?.token||null,choice,reason:reason.value,advice_token:advice?.token});
   if(choice==='current'||choice==='review')sessionStorage.removeItem('selected-baseline/'+model.summary.sha256);
   model.iteration_choice=record;show(record);
-  if(model.active_issue||model.parent_revision?.issue){await open(model.id);notify(tr('Choice saved. Refresh reports and delivery from this run.','选版已保存。请用本次计算刷新报告和交付包。'));return;}
+  if(advice||model.active_issue||model.parent_revision?.issue){await open(model.id);notify(tr('Choice saved. Refresh reports and delivery from this run.','选版已保存。请用本次计算刷新报告和交付包。'));return;}
   document.getElementById('recipient-action')?.dispatchEvent(new Event('iteration-updated'));
   notify(saved[choice],false,'success');
  }
  show(model.iteration_choice);
+ if(model.exports_need_refresh&&(inherited||(advice&&model.iteration_choice?.choice==='current'))){
+  box.append(button('Update reports and packages for this choice','按本次选版更新报告与交付包',async()=>{
+   await api('delivery',{id:model.id});await open(model.id);
+  }));
+ }
  const comparable=comparison?.status==='COMPARISON_NOT_ACCEPTANCE'&&comparison.profiles?.length>0;
  if(comparable){
   const evidence=comparison.input_context?.source_changes;
@@ -103,9 +114,9 @@ function renderIterationChoices(parent,assessment,primary){
   box.append(button('Inspect the two editions','核对两版差异',()=>openGuidanceTool('comparison')));
  }else if(model.parent_revision)box.append(el('p',tr('Comparable results are needed to select between these two editions.','两版结果具备可比性后可选择使用版本。'),'warning'));
  const choices=el('div',undefined,'actions');box.append(choices);
- if(comparable)choices.append(button('Keep previous calculation','保留上一版基准',()=>saveChoice('parent')));
- if(comparable||!model.parent_revision)choices.append(button(model.parent_revision?'Use this revision':'Keep this result',model.parent_revision?'采用本修订作工作版':'保留本次结果',()=>saveChoice('current')));
- choices.append(button('Wait for field records','等待补充资料',()=>saveChoice('wait')));
+ if(comparable)choices.append(button('Keep previous calculation','保留上一版基准',()=>saveChoice('parent'),advice?.choice==='parent'?'primary':''));
+ if(comparable||!model.parent_revision)choices.append(button(model.parent_revision?'Use this revision':'Keep this result',model.parent_revision?'采用本修订作工作版':'保留本次结果',()=>saveChoice('current'),advice?.choice==='current'?'primary':''));
+ choices.append(button('Wait for field records','等待补充资料',()=>saveChoice('wait'),advice?.choice==='wait'?'primary':''));
  if(primary)box.append(el('p',tr('Evidence to address first: ','优先核对的依据：')+tr(primary.reason.en,primary.reason.zh)));
  if(model.model_type==='river'&&!model.native_review)box.append(button('Prepare a field data request','准备现场索资清单',()=>openGuidanceTool('field-feedback')));
  if(model.delivery?.complete&&model.delivery?.minimal&&!model.exports_need_refresh)box.append(button('Prepare handoff for the selected use','按所选用途准备交接',async()=>{
@@ -118,8 +129,8 @@ function renderIterationChoices(parent,assessment,primary){
   }
   if(model.parent_revision&&!comparable)throw Error(tr('Verify a comparable baseline before selecting this revision.','请先核对可比基准，再选用此修订版交接。'));
   if(model.iteration_choice?.choice==='wait')throw Error(tr('Resume this review when field records are ready.','现场资料就绪后，请先点击“继续复核本版”。'));
-  if((model.active_issue||model.parent_revision?.issue)&&model.iteration_choice?.choice!=='current')throw Error(tr('Select the working edition first.','请先明确选择工作版本。'));
-  if(model.iteration_choice?.choice!=='current'&&(comparable||!model.parent_revision))await saveChoice('current');
+  if((advice||model.active_issue||model.parent_revision?.issue)&&model.iteration_choice?.choice!=='current'&&!assessment.edition_brief?.selected_advice)throw Error(tr('Select the working edition first.','请先明确选择工作版本。'));
+  if(model.iteration_choice?.choice!=='current'&&!assessment.edition_brief?.selected_advice&&(comparable||!model.parent_revision))await saveChoice('current');
   openGuidanceTool('recipient');
   await createTransferFolder(document.getElementById('transfer-status'));
  }));

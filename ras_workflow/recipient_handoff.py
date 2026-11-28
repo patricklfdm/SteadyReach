@@ -168,6 +168,10 @@ def export(key, body):
     def selection():
         origin=body.get('selected_from')
         if not origin:
+            from .issue_followup import baseline_choice
+            inherited=baseline_choice(read(ROOT/model['summary']['path'])) if model.get('summary') else None
+            if inherited:
+                return inherited
             return latest_choice(model) or {}
         selected=latest_choice(app_core.model(origin['id'])) or {}
         if (selected.get('choice')!='parent' or selected.get('token')!=origin.get('token')
@@ -204,6 +208,12 @@ def export(key, body):
         report_data=read(verified_member(folders['complete']/'Reports',Path(data['path']).name,data['sha256']))
         live = assessment.get('edition_brief') or {}
         packed = report_data.get('edition_brief') or {}
+        advice=live.get('selected_advice') or live.get('edition_advice')
+        if (chosen.get('advice') or advice) and (chosen.get('choice') not in ('parent','current')
+                or chosen.get('advice')!=advice or chosen.get('selected')!=dict(project_id=key,summary=model['summary'])):
+            raise ValueError('Review the trial evidence and select the working edition before transfer. / 请按当前试算依据重新选版后交接。')
+        if packed.get('edition_advice')!=live.get('edition_advice') or packed.get('selected_advice')!=live.get('selected_advice'):
+            raise ValueError('Refresh both reports and the delivery with the current edition evidence. / 请用当前选版依据刷新双语报告和交付包。')
         if live.get('issue_token') and (packed.get('rows') != live['rows'] or report_data.get('purpose_decision') != assessment.get('purpose_decision')):
             raise ValueError('The package contains an earlier use assessment. Regenerate reports and delivery from this run. / 包内用途结论已过期，请沿用本次计算重新生成报告和交付包。')
         review=(report_data.get('revision_comparison') or {}).get('review') or {}

@@ -520,16 +520,18 @@ def worker(record):
 
 def report_refresh_binding(m):
     binding={key:m.get(key) for key in ('summary','latest_study','latest_spacing','latest_coverage','latest_coverage_exports')}
-    for key in ('river_observations','observed_event_history','latest_geometry_comparison','latest_warning_study','extent_review','extent_decision'):
+    for key in ('river_observations','observed_event_history','latest_geometry_comparison','latest_warning_study','extent_review','extent_decision','latest_question'):
         if m.get(key):binding[key]=m[key]
-    if m.get('active_issue') or (m.get('parent_revision') or {}).get('issue'):
+    if m.get('active_issue') or (m.get('parent_revision') or {}).get('issue') or (m.get('id') and (folder(m['id'])/'review'/'iteration_choice.json').is_file()):
         from .iteration_choice import latest
-        binding['issue_choice'] = (latest(m) or {}).get('token')
+        choice=latest(m) or {}
+        if choice.get('advice') or m.get('active_issue') or (m.get('parent_revision') or {}).get('issue'):
+            binding['issue_choice'] = choice.get('token')
     if m.get('id') and m.get('summary') and (folder(m['id'])/'review'/'selected_baseline.json').is_file():
-        from .issue_followup import baseline_investigation
-        linked = baseline_investigation(read(ROOT/m['summary']['path']))
-        if linked:
-            binding['selected_baseline_issue'] = digest(linked)
+        from .issue_followup import baseline_choice
+        selected=baseline_choice(read(ROOT/m['summary']['path']))
+        if selected:
+            binding['selected_baseline_issue'] = selected['token']
     return binding
 
 
@@ -730,7 +732,9 @@ def view(key,detail=True):
             except (OSError,KeyError,ValueError) as error:
                 result['results']['diagnostics']=None
                 result['errors']=[*result.get('errors',[]),'Native evidence: '+str(error)]
-        if m.get('exports_need_refresh'):
+        selected_context=(folder(key)/'review'/'selected_baseline.json').is_file()
+        if m.get('exports_need_refresh') or (selected_context and not current_refreshed_reports(m)):
+            result['exports_need_refresh']=True
             if not current_refreshed_reports(m):result['report_files']=[]
             result['delivery']=None
             task=result.get('job',{})

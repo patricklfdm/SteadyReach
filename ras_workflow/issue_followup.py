@@ -131,7 +131,7 @@ def selected_issue(comparison, model):
     return comparison_issue
 
 
-def baseline_investigation(summary):
+def baseline_choice(summary):
     from .iteration_choice import latest
     key = (summary.get('configuration') or {}).get('project_id')
     if not key:
@@ -154,20 +154,28 @@ def baseline_investigation(summary):
     own = latest(model) or {}
     if own.get('utc','') > record.get('utc',''):
         return None
-    return record.get('investigation')
+    if record.get('advice'):
+        from .edition_advice import for_model
+        if for_model(core.model(ref['source'])) != record['advice']:
+            return None
+    return record
 
 
-def selection_row(summary):
+def baseline_investigation(summary):
+    return (baseline_choice(summary) or {}).get('investigation')
+
+
+def selection_row(summary, chosen=None):
     from .iteration_choice import latest
     key = (summary.get('configuration') or {}).get('project_id')
     if not key or not (core.folder(key)/'app.json').is_file():
         return None
     model = core.model(key)
-    if not (model.get('active_issue') or (model.get('parent_revision') or {}).get('issue')):
+    record = chosen or latest(model) or {}
+    if not (chosen or record.get('advice') or model.get('active_issue') or (model.get('parent_revision') or {}).get('issue')):
         return None
-    record = latest(model) or {}
-    ref = record.get('summary')
-    if not ref or not intact([ref]) or read(ROOT/ref['path']).get('hydraulics', {}).get('run_id') != summary['hydraulics'].get('run_id'):
+    ref = record['selected']['summary'] if chosen else record.get('summary')
+    if record.get('choice')=='unavailable' or not ref or not intact([ref]) or read(ROOT/ref['path']).get('hydraulics', {}).get('run_id') != summary['hydraulics'].get('run_id'):
         return None
     labels = {'wait': ('Wait for field records', '等待补资料'), 'review': ('Review resumed', '已恢复复核'),
               'parent': ('Retain previous calculation', '保留上一版'), 'current': ('Use this working edition', '采用本工作版')}
@@ -180,7 +188,15 @@ def selection_row(summary):
     if record.get('reason'):
         en += ' · '+record['reason']
         zh += ' · '+record['reason']
-    return dict(heading=dict(en='Working edition decision', zh='工作版本选择'), en=en, zh=zh)
+    result=dict(heading=dict(en='Working edition decision', zh='工作版本选择'), en=en, zh=zh)
+    if record.get('advice'):
+        source_id=read(ROOT/record['summary']['path'])['configuration']['project_id']
+        snapshot=core.folder(source_id)/'review'/'choices'/(record['token']+'.json')
+        result['sources']=[item(snapshot),record['summary']]
+        if record.get('question_ref'):
+            question=read(ROOT/record['question_ref']['path'])
+            result['sources'].extend([record['question_ref'],question['plan'],question['review']])
+    return result
 
 
 def inherited_row(summary):

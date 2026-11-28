@@ -21,7 +21,7 @@ function renderRecipientHandoff(parent){
  const state=el('p');state.id='recipient-action';
  function reflect(){
   const choice=current.iteration_choice?.choice;
-  const awaitingChoice=(current.active_issue||current.parent_revision?.issue)&&!['parent','current','wait','unavailable'].includes(choice);
+  const awaitingChoice=(current.active_issue||current.parent_revision?.issue||current.choiceNeedsEvidence)&&!current.hasBaselineDecision&&!['parent','current','wait','unavailable'].includes(choice);
   const blocked=awaitingChoice||['parent','wait','unavailable'].includes(choice);
   action.hidden=blocked;state.hidden=!blocked;output.replaceChildren();
   state.textContent=choice==='parent'?tr('The previous edition was selected. Open it under Summary to hand off its files.','已选用上一版。请从结果总览打开该基准版，再交接其文件。'):tr('Waiting for field records. Resume review under Summary before handoff.','正在等现场资料。资料就绪后可从结果总览继续复核并交接。');

@@ -204,7 +204,7 @@ def collect(key, body):
         from .result_assessment import assess
         assessment = assess(m, path, summary, diagnostics, studies, result)
         result['assessment'] = assessment
-        if assessment['delivery']['status'] != 'VERIFIED_MAPPED':
+        if assessment.get('delivery',{}).get('status') != 'VERIFIED_MAPPED':
             delivery_action = next(a for a in result['actions'] if a['id']=='delivery')
             delivery_action.update(title=text('Recover the matching delivery packages','恢复与当前结果对应的交付包'),
                 explanation=text('Check the assessment evidence and use the existing export controls to regenerate from this result.',
