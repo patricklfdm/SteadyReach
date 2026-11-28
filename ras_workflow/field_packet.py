@@ -4,7 +4,7 @@ import csv
 import io
 import json
 from datetime import date
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from pyproj import CRS, Transformer
 
@@ -98,29 +98,37 @@ def issue(key, body):
                     profiles=[dict(profile=p['profile_id'],flow_cfs=p['flow_cfs']) for p in summary['hydraulics']['profiles']],
                     datum=geometry['vertical_datum'], start=start, end=end,
                     diagnostic=ref if diagnostic else None, fields=list(selected), features=features)
+    return pack(key, model, geometry, selected, manifest,
+        f"{model['title']} | {start} — {end} | {geometry['vertical_datum']}")
+
+
+def pack(key, model, geometry, selected, manifest, introduction):
+    features = manifest['features']
     request_id = digest(manifest)
     file = field_return.core.folder(key)/'field_requests'/request_id/'manifest.json'
     if file.exists() and read(file) != manifest:
         raise ValueError('Survey request record changed / 补测单记录已改变')
-    save(file,manifest)
+    if not file.exists():
+        save(file,manifest)
     csv_in = csv.DictReader(io.StringIO(field_return.worksheet(model,geometry,selected)))
     buf = io.StringIO(newline='')
     writer = csv.DictWriter(buf,fieldnames=(*field_return.COLUMNS,*EXTRA))
     writer.writeheader()
     writer.writerows(dict(r,request_id=request_id) for r in csv_in)
     zipbuf = io.BytesIO()
-    with ZipFile(zipbuf,'w',ZIP_DEFLATED) as archive:
-        archive.writestr('Survey_locations.geojson',json.dumps(dict(type='FeatureCollection',features=features),ensure_ascii=False))
-        archive.writestr('Field_values.csv',buf.getvalue().encode('utf-8-sig'))
-        archive.writestr('Manifest.json',json.dumps(manifest,indent=2,ensure_ascii=False))
-        archive.writestr('Read_me.txt',(
-            f"{model['title']} | {start} — {end} | {geometry['vertical_datum']}\n"
+    with ZipFile(zipbuf,'w') as archive:
+        def add(name, data):
+            archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+        add('Survey_locations.geojson',json.dumps(dict(type='FeatureCollection',features=features),ensure_ascii=False))
+        add('Field_values.csv',buf.getvalue().encode('utf-8-sig'))
+        add('Manifest.json',json.dumps(manifest,indent=2,ensure_ascii=False))
+        add('Read_me.txt',(introduction+"\n"+
             "Seek dated historical records first. Map points are search locations; record actual observation coordinates, bridge side and time. "
             "Return the original record, units, datum realization, control, method and uncertainty. "
-            "For geometry fill Field_values.csv at the listed stations and use Import a field return. "
-            "For stages use the original measurement import with actual coordinates. Retain contemporary surveys separately.\n"
+            "Fill Field_values.csv only for the requested inputs and use Import returned measurements. "
+            "For independent verification stages use the observation import with actual coordinates. Retain contemporary surveys separately.\n"
             "优先查事件期原件。地图点为调查位置，请记录实测坐标、桥侧和时间。提供原件、单位、高程基准、水准控制、方法及精度。"
-            "几何按所列站距填写 Field_values.csv，再从补测回传导入。水位通过原始测量表入口按实际坐标导入。当代测量另存。\n"
+            "所需模型输入填入 Field_values.csv，从补测回传导入。独立核验水位通过观测入口按实际坐标导入。当代测量另存。\n"
         ).encode('utf-8-sig'))
     return dict(request_id=request_id, count=len(features), file='Field_request_'+request_id[:10]+'.zip',
                 content=base64.b64encode(zipbuf.getvalue()).decode('ascii'))
@@ -157,14 +165,17 @@ def evidence(key, content, summary_hash):
             raise ValueError('Field was not requested / 该断面不在补测单内')
         if row['value'].strip():
             try:
-                day=date.fromisoformat(row['survey_date']).isoformat()
+                assumed = manifest.get('issue_token') and row['evidence_class']=='assumed'
+                day = None if assumed and not row['survey_date'].strip() else date.fromisoformat(row['survey_date']).isoformat()
                 uncertainty=float(row['uncertainty_ft']) if row['uncertainty_ft'].strip() else None
             except (ValueError,TypeError) as e:
                 raise ValueError('Check survey date and uncertainty in ft / 请检查实测日期及精度（ft）') from e
-            if not manifest['start'] <= day <= manifest['end']:
+            if manifest.get('start') and not manifest['start'] <= day <= manifest['end']:
                 raise ValueError('Outside the historical window. Preserve the survey for a separately dated edition. / 测量超出历史时段，请用于另立的对应年代版本。')
-            if not row['method'].strip() or (uncertainty is not None and not (0 < uncertainty < float('inf'))):
+            if (not assumed and not row['method'].strip()) or (uncertainty is not None and not (0 < uncertainty < float('inf'))):
                 raise ValueError('Supply a method and positive uncertainty, or leave unknown accuracy blank / 请填方法，精度未知时留空')
             details[row['field']]=dict(date=day,method=row['method'].strip(),uncertainty_ft=uncertainty,request_id=request)
+            if manifest.get('issue_token'):
+                details[row['field']]['issue_token']=manifest['issue_token']
         writer.writerow({k:row[k] for k in field_return.COLUMNS})
     return result.getvalue(),details

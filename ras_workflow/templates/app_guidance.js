@@ -237,7 +237,7 @@ function renderFieldReturn(parent){
   output.append(button('Confirm return and open revision','确认回传并打开修订版',async()=>{
    if(!preview)throw Error(tr('Preview current selections again.','请重新预览当前文件。'));
    const child=await api('return-apply',{...preview.body,token:preview.token,confirmed:true});await open(child.id);
-   notify(tr('Return saved. Review the complete inputs before starting HEC-RAS.','回传已保存。核对本版完整输入后可启动 HEC-RAS。'));
+   notify(tr('Return saved. Open the parameter review to see the affected inputs and retained confirmations.','回传已保存。前往参数核对，查看受影响的输入和沿用的确认。'));
   },'primary'));
  }),output);
 }
@@ -312,17 +312,36 @@ function showResultAssessment(overview,a,box=overview){
   const d=a.purpose_decision, panel=el('section',undefined,'card');overview.append(panel);
   if(a.edition_brief){
     const brief=el('section');brief.id='edition-brief';panel.append(brief);
-    brief.append(el('h3',tr('About this run','本次计算说明')),el('code',a.edition_brief.run_id));
+    brief.append(el('h3',tr('Working edition and next action','本版用途与下一步')),el('code',a.edition_brief.run_id));
     const list=el('dl');brief.append(list);
-    for(const item of a.edition_brief.rows){list.append(el('dt',label(item.heading)),el('dd',label(item)));}
+    const count=a.edition_brief.first_row_count||a.edition_brief.rows.length;
+    for(const item of a.edition_brief.rows.slice(0,count))list.append(el('dt',label(item.heading)),el('dd',label(item)));
+    if(a.edition_brief.survey_task && a.level>0 && !current.native_review){
+     const identity={id:current.id,revision:current.revision,summary_hash:current.summary.sha256,issue_token:a.edition_brief.issue_token};
+     const bar=el('div',undefined,'actions');brief.append(bar);
+     bar.append(button('Download survey task','下载测量任务',async()=>{
+      const data=await api('issue-survey',identity);
+      const bytes=Uint8Array.from(atob(data.content),c=>c.charCodeAt(0));
+      const url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'})),link=el('a');
+      link.href=url;link.download=data.file;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      notify(tr('Survey map and return worksheet downloaded','测量定位图和回传表已导出')+' · '+data.file);
+     },'primary'),button('Import returned measurements','导入测量回传',()=>openGuidanceTool('return')));
+     const task=a.edition_brief.survey_task;
+     if(task.station!=null)bar.append(button('Locate the section','定位断面',()=>{
+      openGuidanceTool('atlas');
+      document.getElementById('qa-tool-atlas')?.dispatchEvent(new CustomEvent('steadyreach-inspect-section',{detail:{rs:String(task.station),profile:task.profile}}));
+     }));
+    }
+    const evidence=details(brief,'Run evidence and remaining conditions','本版依据和其他条件');
+    const rest=el('dl');evidence.append(rest);
+    for(const item of a.edition_brief.rows.slice(count))rest.append(el('dt',label(item.heading)),el('dd',label(item)));
     if(a.edition_brief.next_decision?.action)purposeAction(brief,a.edition_brief.next_decision);
     if(!current.native_review && a.level>0 && a.edition_brief.issue_token)renderIssueFollowup(brief,a);
     panel.append(el('p',tr(d.note_en,d.note_zh)));
   }else{panel.append(el('h3',label(d)),el('p',tr(d.note_en,d.note_zh)));}
   const orderedPriorities=priorityRows(a,current.comparison), priorities=orderedPriorities.slice(0,3);
   if(priorities.length){
-   const first=el('section');first.id='result-priorities';panel.append(first);
-   first.append(el('h3',tr('What should I review first?','现在先处理什么？')));
+   const first=details(panel,'Additional review actions','其他可做的复核');first.id='result-priorities';
    for(const row of priorities){const card=el('div');first.append(card);card.append(el('p',label(row)));purposeAction(card,row);}
    if(orderedPriorities.length>3){
     const more=details(first,'Other review actions','其他复核动作');

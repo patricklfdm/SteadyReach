@@ -12,15 +12,17 @@ class EditionBrief(unittest.TestCase):
         records=[stage,dict(stage,date='2018-01-01',location={'rs':'401'}),dict(stage,role='boundary',location={'rs':'100'})]
         result=build(summary,dict(en='Review',zh='复核'),records)
         self.assertEqual(result['run_id'],'native')
-        self.assertEqual(result['rows'][-1],result['next_decision'])
+        self.assertEqual(result['rows'][1]['heading']['en'],'Do this first')
         self.assertEqual(result['next_decision']['code'],'REGISTER_CRITERIA')
-        self.assertIn('RS 500 @ 51 cfs',result['rows'][1]['en'])
-        self.assertIn('测量负责人',result['rows'][3]['zh'])
+        by_title={r['heading']['en']:r for r in result['rows']}
+        self.assertIn('RS 500 @ 51 cfs',by_title['Flow and field coverage']['en'])
+        self.assertIn('测量负责人',by_title['Supporting records']['zh'])
         for private in ('401','RS 100','private-file-name'):
             self.assertNotIn(private,str(result))
 
     def test_dem_prioritizes_bathymetry_when_no_observation_is_available(self):
         summary=dict(configuration={},hydraulics=dict(model_type='river',channel_geometry_basis='conditional_surface_dem'))
         rows=build(summary,dict(en='Review',zh='复核'),[])['rows']
-        self.assertIn('Independent field stage comparison is pending',rows[1]['en'])
-        self.assertIn('床',rows[3]['zh'])
+        by_title={r['heading']['en']:r for r in rows}
+        self.assertIn('Independent field stage comparison is pending',by_title['Flow and field coverage']['en'])
+        self.assertIn('床',by_title['Supporting records']['zh'])

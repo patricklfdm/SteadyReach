@@ -72,7 +72,7 @@ def changes(content,fields,g,summary_hash,documented):
         if json.loads(raw['station_axis_ft'])!=row['axis'] or json.loads(raw['prior'])!=row['prior'] or raw['location']!=row['location']:
             raise ValueError('Location or previous geometry changed / 原断面、站距或原值已改变')
         if not raw['value'].strip():continue
-        if raw['unit'].strip()!='ft' or not datum(g['vertical_datum']) or datum(raw['datum'])!=datum(g['vertical_datum']) or datum(raw['datum']) in ('UNKNOWN','LOCAL','UNREVIEWED'):
+        if raw['unit'].strip()!='ft' or not datum(g['vertical_datum']) or datum(raw['datum'])!=datum(g['vertical_datum']) or datum(raw['datum']) in ('UNKNOWN','LOCAL','UNREVIEWED','NONE','UNSPECIFIED'):
             raise ValueError(row['location']+' · supply ft in '+g['vertical_datum']+' / 请先核对单位与高程基准')
         kind=raw['evidence_class'].strip()
         if kind not in ('reported','assumed') or not raw['source'].strip() or (kind=='reported' and not documented):
@@ -158,6 +158,13 @@ def perform(key,body,action):
         if pointer.exists():
             child=read(pointer)['id']
             if (core.folder(child)/'app.json').is_file():return dict(id=child)
+        issues = {r['survey']['issue_token'] for r in rows if (r.get('survey') or {}).get('issue_token')}
+        if len(issues)>1:
+            raise ValueError('Return one survey task at a time / 请逐份导回测量任务')
+        if issues:
+            from .issue_followup import start
+            start(key, dict(body, issue_token=issues.pop(), revision=m['revision']))
+            m=core.model(key)
         path=directory/('observed_profiles.csv' if mode=='observation' else 'Field_values.csv')
         path.write_bytes(content.encode('utf-8-sig'))
         source=item(path,'returned_observations' if mode=='observation' else 'field_worksheet')

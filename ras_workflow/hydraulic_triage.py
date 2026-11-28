@@ -47,7 +47,8 @@ def recommendation(decision, steps=(), comparison=None, studies=(), summary=None
                       cn+'暂停调参。先核对事件时刻、高程联测和出口控制；若均吻合，再补偏差河段的水下断面或分流测量后重算。')
     path_change = next((r for r in review.get('investigation', []) if r.get('kind') == 'overbank_share'), None)
     if path_change and 'CHECK_WATER_LEVEL_CHANGE' in review.get('flags', []):
-        return result('VERIFY_FLOW_PATH', dict(tool='comparison'), path_change,
+        return result('VERIFY_FLOW_PATH', dict(tool='comparison', station=path_change.get('station'),
+                      profile=path_change.get('profile'), side=path_change.get('side')), path_change,
                       'Check connected overbank flow against adjacent sections and opening surveys before accepting the revision.',
                       '选版前，沿相邻断面核对漫滩通道是否连通，并与开口测量比对。')
     boundary = next((s for s in steps if s.get('code','').startswith('BOUNDARY_DOWNSTREAM_')), None)
@@ -57,7 +58,12 @@ def recommendation(decision, steps=(), comparison=None, studies=(), summary=None
                       '引用受影响断面的水位前，先核对同事件、同基准的出口控制水位。')
     config = (summary or {}).get('configuration') or {}
     hyd = (summary or {}).get('hydraulics') or {}
-    if (hyd.get('model_type') or config.get('model_type')) == 'culvert' and hyd.get('run_id') and not (config.get('acceptance_geometry') or {}).get('documented'):
+    geometry = config.get('acceptance_geometry') or {}
+    crossing = geometry.get('crossing') or {}
+    missing = crossing.get('missing')
+    missing_inverts = (any(k.endswith(('us_invert_ft','ds_invert_ft')) for k in missing)
+                       if isinstance(missing,list) else not geometry.get('documented'))
+    if (hyd.get('model_type') or config.get('model_type')) == 'culvert' and hyd.get('run_id') and missing_inverts:
         evidence = dict(en='Source-backed inlet and outlet elevations for all barrel groups are unverified in this edition.',
                         zh='本版尚未证实每组涵孔两端涵底与原件一致。')
         return result('VERIFY_BARREL_INVERTS', dict(tool='invert-request'), evidence,

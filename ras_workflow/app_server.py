@@ -169,6 +169,9 @@ def create():
                     elif route=='method-hydrograph':
                         from .method_review import attach
                         result=attach(key,body)
+                    elif route=='issue-survey':
+                        from .issue_survey import issue
+                        result=issue(key,body)
                     elif route=='survey-packet':
                         from .field_packet import issue
                         result=issue(key,body)

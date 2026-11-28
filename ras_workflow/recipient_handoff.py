@@ -13,7 +13,7 @@ from .common import ROOT, digest, item, lock, read, rel, safe_path
 from .delivery_pair import check, verified_member
 
 
-def page(language, model, assessment, folders, receipt, pair, review, selection=None, field_sources=()):
+def page(language, model, assessment, folders, receipt, pair, review, selection=None, field_sources=(), survey=None):
     zh = language == 'zh'
     def t(en, cn):
         return cn if zh else en
@@ -30,8 +30,16 @@ def page(language, model, assessment, folders, receipt, pair, review, selection=
             '<p>L'+str(assessment['level'])+' · '+escape(assessment['title'][language])+'</p>',
             '<p>'+escape(assessment['use_guide']['allowed'][language])+'</p>',
             '<p>'+escape(assessment['use_guide']['deferred'][language])+'</p>']
-    for row in (assessment.get('edition_brief') or {}).get('rows',[]):
+    brief = assessment.get('edition_brief') or {}
+    for i,row in enumerate(brief.get('rows',[]),1):
         result.append('<p><strong>'+escape(row['heading'][language])+'</strong> · '+escape(row[language])+'</p>')
+        if i == brief.get('first_row_count'):
+            if survey:
+                result.append('<p><a download="'+escape(survey['file'])+'" href="data:application/zip;base64,'+
+                              survey['content']+'">'+t('Download survey task','下载测量任务')+'</a></p>')
+            result.append('<details><summary>'+t('Run evidence and remaining conditions','本版依据和其他条件')+'</summary>')
+    if brief.get('first_row_count'):
+        result.append('</details>')
     selection=selection or {}
     result.append('<h2>'+t('Edition selected for transfer','本次交接选用版本')+'</h2><p>'+
                   escape(t('Revision','修订版') if model.get('parent_revision') else t('Original calculation','首次计算版'))+' · '+escape(pair['run_id'])+'</p>')
@@ -165,6 +173,9 @@ def export(key, body):
         if (selected.get('choice')!='parent' or selected.get('token')!=origin.get('token')
                 or selected.get('selected')!=dict(project_id=key,summary=model['summary'])):
             raise ValueError('Reopen the selected baseline from the revision. / 请从修订版重新打开选用的基准版。')
+        pointer=app_core.folder(key)/'review'/'selected_baseline.json'
+        if pointer.is_file() and read(pointer).get('token')!=selected['token']:
+            raise ValueError('Reopen this baseline from the intended comparison / 请从要交接的版本对比重新打开基准版')
         return selected
     chosen=selection()
     if (model.get('active_issue') or (model.get('parent_revision') or {}).get('issue')) and chosen.get('choice') not in ('parent','current'):
@@ -206,7 +217,11 @@ def export(key, body):
             linked={r['source']['sha256']:r['package_path'] for r in archived if r['source']['sha256'] in originals}
             if set(linked)!=originals:raise ValueError('Restore the supporting field originals before handoff')
             field_sources=list(dict.fromkeys([*field_sources,*linked.values()]))
-        pages={name:page(lang,model,assessment,folders,receipt,pair,review,chosen,field_sources) for lang,name in [('en','Start_EN.html'),('zh','Start_zh-CN.html')]}
+        survey = None
+        if live.get('survey_task') and assessment.get('level') and not model.get('native_review'):
+            from .issue_survey import issue
+            survey = issue(key, dict(body,issue_token=live['issue_token']), assessment)
+        pages={name:page(lang,model,assessment,folders,receipt,pair,review,chosen,field_sources,survey) for lang,name in [('en','Start_EN.html'),('zh','Start_zh-CN.html')]}
         guide_hashes={name:hashlib.sha256(html.encode('utf-8')).hexdigest() for name,html in pages.items()}
         pages['HANDOFF.json']=json.dumps(dict(run_id=pair['run_id'],pages=guide_hashes),sort_keys=True,indent=2)
         tag=digest(dict(pages=pages,assessment=assessment['evidence_hash']))

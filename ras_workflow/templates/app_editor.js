@@ -39,10 +39,13 @@ function invalidateReview(){
  const c=$('#confirm-parameters');if(c){c.checked=false;c.disabled=true;}
  const state=$('#review-state');if(state)state.textContent=tr('Edited. Save and refresh this list before confirming.','参数已修改。请保存并刷新清单后再确认。');
 }
-function parameterTable(parent,fields){
- const wrap=el('div',undefined,'scroll'),t=el('table',undefined,'parameter-table'),head=el('tr');for(const title of [tr('Parameter','参数'),tr('Value','数值'),tr('Origin','来源')])head.append(el('th',title));t.append(head);
+function parameterTable(parent,fields,affected){
+ const wrap=el('div',undefined,'scroll'),t=el('table',undefined,'parameter-table'),head=el('tr');for(const title of [tr('Parameter','参数'),tr('Value','数值'),tr('Origin','来源')])head.append(el('th',title));if(affected)head.append(el('th',tr('Reason for review','核对原因')));t.append(head);
+ const reasons={RETURNED:['Returned input','本次回传输入'],SECTION_PROFILE_CHANGED:['Section elevations changed','本断面高程已改变'],VALUE_OR_SOURCE_CHANGED:['Value or basis changed','数值或依据有变化'],SOURCE_METADATA_CHANGED:['Source details changed','来源信息有变化'],DERIVATION_CHANGED:['Derived candidate changed','关联推导候选有变化']};
  for(const f of fields){const row=el('tr'),value=el('td'),text=format(f.value,f.kind);row.append(el('td',tr(f.label.en,f.label.zh)+(f.unit?' · '+f.unit:'')),value,el('td',f.missing&&!f.required?tr('Optional · not supplied','可选 · 未填写'):originName(f.evidence_class)));
-  if(text.length>200){const d=details(value,Array.isArray(f.value)?f.value.length+' values — expand':'Show complete value',Array.isArray(f.value)?f.value.length+' 个数值 — 展开':'展开完整内容');d.append(el('pre',text));}else value.textContent=text||'—';t.append(row);
+  if(text.length>200){const d=details(value,Array.isArray(f.value)?f.value.length+' values — expand':'Show complete value',Array.isArray(f.value)?f.value.length+' 个数值 — 展开':'展开完整内容');d.append(el('pre',text));}else value.textContent=text||'—';
+  if(affected)row.append(el('td',tr(...(reasons[affected.get(f.key)]||['Check changed input','核对变化的输入']))));
+  t.append(row);
  }wrap.append(t);parent.append(wrap);
 }
 async function showFinalReview(adoptSelected=true){
@@ -117,7 +120,7 @@ function renderFinalReview(){
  for(const n of review.boundary_notices||[])screen.append(el('p',n.profile+' · RS '+n.rs+' · '+tr(n.en,n.zh),'warning'));
  const returned=review.return_scope,scoped=returned?.mode==='CHANGES_ONLY';
  if(scoped){const box=el('section',undefined,'card');box.id='return-scope';screen.append(box);box.append(el('h2',tr('Review changes from the field return','集中确认本次补资料的变化')),el('p',returned.affected.length+tr(' affected · ',' 项受影响 · ')+returned.retained.length+tr(' previously confirmed inputs carried forward',' 项沿用原确认')));
-  if(returned.affected.length){const keys=new Set(returned.affected.map(r=>r.key));parameterTable(box,review.fields.filter(f=>keys.has(f.key)));}
+  if(returned.affected.length){const keys=new Map(returned.affected.map(r=>[r.key,r.reason]));parameterTable(box,review.fields.filter(f=>keys.has(f.key)),keys);}
   else if(!returned.removed?.length)box.append(el('p',tr('The return updates evidence only. All hydraulic values carry forward.','本次回传仅更新证据，水力参数均沿用。')));
   if(returned.removed?.length)box.append(el('p',tr('Inputs removed from this edition: ','本版本移除的输入：')+returned.removed.join(', ')));
   if(returned.sources.length)table(box,[tr('Field return','回传原件'),'SHA-256'],returned.sources.map(r=>[r.path.split('/').pop(),r.sha256]));

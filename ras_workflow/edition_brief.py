@@ -59,18 +59,26 @@ def build(summary, decision, events, steps=(), comparison=None, studies=()):
     from .delivery_templates import delivery_row
     contract = delivery_row(scope)
     next_decision = recommendation(decision, steps, comparison, studies, summary)
-    from .issue_followup import inherited_row, route, selection_row
+    from .issue_followup import baseline_investigation, first_action, inherited_row, route, selection_row
+    retained = baseline_investigation(summary)
+    if retained and retained['code'] != 'REGISTER_CRITERIA':
+        next_decision = retained
     source_issue = inherited_row(summary)
     selected = selection_row(summary)
     followup = route(next_decision)
-    return dict(run_id=h.get('run_id'), next_decision=next_decision, issue_token=digest(next_decision), followup=followup, rows=[
+    first, survey = first_action(next_decision, decision, summary, bool(retained))
+    return dict(run_id=h.get('run_id'), next_decision=next_decision, issue_token=digest(next_decision), followup=followup,
+                survey_task=survey, first_row_count=1+len(first), rows=[
         row('Edition use', '本版用途', answer[0]+' '+decision['en'], answer[1]+decision['zh']),
+        *first,
         row('Flow and field coverage', '流量和实测范围', ' '.join((flows[0],field[0])), flows[1]+field[1]),
         row('Key assumption or limitation', '关键假设或限制', *condition),
-        row('Who should follow up', '下一步由谁补什么', *follow),
+        *([] if survey else [row('Supporting records', '其他资料依据', *follow)]),
         *([contract] if contract else []),
         *([source_issue] if source_issue else []), followup,
         *([selected] if selected else []),
         *decision.get('use_limits', []),
-        *conclusions(summary,steps,comparison), next_decision,
+        *conclusions(summary,steps,comparison),
+        dict(next_decision,heading=dict(en='Evidence from the edition comparison' if retained else 'Basis for the first action',
+                                        zh='选版所依据的两版对比' if retained else '首要行动的依据')),
     ])

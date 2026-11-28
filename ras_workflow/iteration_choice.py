@@ -52,14 +52,28 @@ def choose(key, body):
     if not isinstance(reason,str) or len(reason)>500:
         raise ValueError('Use up to 500 characters for the selection note.')
     reason=reason.strip()
-    if prior.get('choice') == choice and prior.get('selected') == selected and prior.get('reason','')==reason:
-        return prior
-    history=list(prior.get('history',[]))
-    if prior.get('token') and not history:
-        history.append({k:prior.get(k) for k in ('choice','token','selected','utc')})
-    record = dict(choice=choice, summary=summary, selected=selected, reason=reason,token=unique_id(),utc=utc())
-    record['history']=history+[{k:record[k] for k in ('choice','token','selected','utc')}]
-    save(core.folder(key) / 'review' / 'iteration_choice.json', record)
+    unchanged = prior.get('choice')==choice and prior.get('selected')==selected and prior.get('reason','')==reason
+    if unchanged:
+        record = dict(prior)
+    else:
+        history=list(prior.get('history',[]))
+        if prior.get('token') and not history:
+            history.append({k:prior.get(k) for k in ('choice','token','selected','utc')})
+        record = dict(choice=choice, summary=summary, selected=selected, reason=reason,token=unique_id(),utc=utc())
+        record['history']=history+[{k:record[k] for k in ('choice','token','selected','utc')}]
+    if choice=='parent' and 'investigation' not in record:
+        from .issue_followup import selected_issue
+        record['investigation'] = selected_issue(comparison,model)
+    if record != prior:
+        save(core.folder(key) / 'review' / 'iteration_choice.json', record)
+    if choice=='parent':
+        # The baseline links to the source decision; it never supplies its own copy of the reason.
+        pointer = dict(source=key, token=record['token'], selected=selected)
+        path = core.folder(selected['project_id'])/'review'/'selected_baseline.json'
+        if not path.exists() or read(path) != pointer:
+            save(path,pointer)
+    if unchanged:
+        return record
     if model.get('active_issue') or (parent or {}).get('issue'):
         model['exports_need_refresh'] = True
         core.persist(model, 'ISSUE_EDITION_CHOSEN', dict(choice=choice, token=record['token']))

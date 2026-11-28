@@ -10,13 +10,17 @@ A field-return edition compares each input with its confirmed parent. The decisi
 
 ## Follow the main issue to an edition decision
 
+Start with **Working edition and next action** in Results. It identifies the first task, its location, and any endpoint checks that can proceed while waiting for records. Expand **Run evidence and remaining conditions** for the parent investigation and current controls. When keeping the baseline, select **Open selected baseline** in the revision before refreshing its reports and handoff.
+
+For an invert, outlet control or overbank opening, select **Download survey task**. Read `Read_me.txt` and open `Survey_locations.geojson` in GIS to locate the search area. Fill the available rows in `Field_values.csv` using the listed station or profile order. Keep the edition identifiers. Include the original record, date, datum, method and available accuracy for measurements. Mark trial values `assumed`. Choose **Import returned measurements**, preview the changes, then confirm them in a separate edition. A changed section can reopen its banks. A known outlet stage can reopen its boundary type. Verified parent confirmations carry forward. The offline handoff offers the same download for the survey team.
+
 In Results, expand **Follow this issue through edition selection** and choose **Track this issue** to bind the question to the source run. Request evidence or pause. Review the returned worksheet and original records, check the affected inputs in a separate revision, then confirm the calculation. Preparation, confirmation and reporting retain the original question and run ID. Identify an unmeasured perturbation as an assumption.
 
 Compare the affected controls and explicitly choose the working revision, retain the previous run or wait for records. Refresh reports and delivery from the existing calculation after choosing a working edition. Open a selected baseline through the edition choice to transfer its files. Quote revision differences only at listed common centers. Added, removed, shifted and unverified stations limit reach-wide comparisons. Engineering review of a mixed-flow reach requires separate upstream and downstream perturbations covering the native sections for each requested profile. Results and the section atlas identify affected locations. Verify the event boundary before citing a sensitive stage.
 
 ## After a run
 
-Read **Next engineering decision** on the results summary. The bilingual technical reports and offline handoff include the same advice for the selected evidence snapshot. Refresh the reports and delivery after adding observations or a study. Compare the run identifiers before sending a package.
+Read **Do this first** on the results summary. The bilingual technical reports and offline handoff include the same advice for the selected evidence snapshot. Refresh the reports and delivery after adding observations or a study. Compare the run identifiers before sending a package.
 
 | What the evidence shows | What to do |
 | --- | --- |

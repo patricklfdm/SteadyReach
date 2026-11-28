@@ -165,7 +165,8 @@ def evaluate(summary, events=(), comparison=None, studies=()):
                         en = profile+' · '+side+' boundary '+('tested independently.' if covered else 'needs a single-factor test covering the native sections.')
                         zh = profile+' · '+('上游' if side=='upstream' else '下游')+'边界'+('已完成独立单因素试算。' if covered else '需单独试算，并覆盖本工况原生断面。')
                         add('met' if covered else 'missing', en, zh)
-                        use_rows.append(dict(heading=dict(en='Required boundary check', zh='必要边界试算'), profile=profile, side=side, en=en, zh=zh))
+                        use_rows.append(dict(heading=dict(en='Required boundary check', zh='必要边界试算'), profile=profile,
+                                             side=side, complete=covered, en=en, zh=zh))
                 profile=None
             if scope['delivery_template'] == 'single_culvert_v1':
                 proof=summary.get('configuration',{}).get('acceptance_geometry',{}).get('crossing') or {}

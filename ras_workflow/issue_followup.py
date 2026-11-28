@@ -23,6 +23,66 @@ def route(issue):
     return dict(tool=tool, heading=dict(en='Evidence and revision check', zh='所需资料与修订核查'), en=en, zh=zh)
 
 
+def first_action(issue, decision, summary, retained=False):
+    code = issue['code']
+    action = issue.get('action') or {}
+    def row(en_title, zh_title, en, zh):
+        return dict(heading=dict(en=en_title, zh=zh_title), en=en, zh=zh)
+    steps = []
+    survey = None
+    if code == 'VERIFY_BARREL_INVERTS':
+        survey = dict(kind='inverts')
+        first = ('Ask the structure survey team for the unverified inlet and outlet invert elevations, by opening group.',
+                 '先请结构测量组按涵孔组补齐尚未核实的进口、出口涵底高程。')
+        effect = ('Check headwater and road overtopping after the documented controls are applied. Estimated inverts keep those results conditional.',
+                  '实测涵底回传后复核涵前水位和路面漫顶；沿用估计值时，这两项结论仍有条件。')
+    elif code == 'VERIFY_FLOW_PATH' and action.get('station') is not None:
+        station = float(action['station'])
+        side = action.get('side')
+        survey = dict(kind='opening', station=station, side=side, profile=action.get('profile'))
+        bank = {'left':('left overbank','左漫滩'),'right':('right overbank','右漫滩')}.get(side,('floodplain','漫滩'))
+        first = (f"Ask the survey team to trace the {bank[0]} opening at RS {station:g} and survey its connection to adjacent sections.",
+                 f"先请测量组核实 RS {station:g} 的{bank[1]}开口，测出它与相邻断面的过流通道。")
+        effect = ('Compare flow shares and stages at the same controls before choosing the geometry for this flow path.',
+                  '回传后在相同控制位置对比分流比例和水位，再决定采用哪一版过流几何。')
+    elif code == 'VERIFY_OUTLET_INFLUENCE':
+        survey = dict(kind='outlet')
+        first = ('Request the downstream control elevation, event discharge and datum tie for the modeled flow.',
+                 '先向水文或测量组索取与本工况流量对应的出口控制水位、同期流量和高程联测原件。')
+        effect = ('After checking time, location and datum, retest the boundary on this geometry before quoting affected stages.',
+                  '核对时间、位置与基准后，在本版几何上复验边界，再引用受影响断面的水位。')
+        coverage = next((r for r in decision.get('use_limits',[]) if r.get('side')=='downstream' and r.get('stations')),None)
+        if coverage:
+            stations = sorted(coverage['stations'],key=float)
+            where = f"{coverage['profile']} · RS {stations[0]}–{stations[-1]} ({len(stations)})"
+            effect = (effect[0]+' Flagged sections within '+where+'.', effect[1]+' 本次标记的断面分布于 '+where+'。')
+    else:
+        first = (issue['en'],issue['zh'])
+        effect = None
+    if retained:
+        first = ('Keep the selected baseline. '+first[0], '已选回基准版。'+first[1])
+    steps.append(row('Do this first','先做这件事',*first))
+    if effect:
+        steps.append(row('Decision after the return','回传后能判断什么',*effect))
+    ends = [r.get('station') if isinstance(r,dict) else r for p in summary['hydraulics'].get('profiles',[])
+            for r in (p.get('qa') or {}).get('wet_edges',[])]
+    def station_order(rs):
+        try:
+            return (0, float(rs))
+        except ValueError:
+            return (1,rs)
+    wet = sorted({str(rs) for rs in ends if rs is not None}, key=station_order)
+    if wet and survey:
+        rs = ', '.join(wet)
+        steps.append(row('In parallel','可同时处理',f'Check wet section ends on terrain and imagery at RS {rs}. The survey request remains open.',
+                         f'在地形和航片核查 RS {rs} 的过水端点。此项可与补测并行。'))
+    pending = [r for r in decision.get('use_limits',[]) if r.get('complete') is False and 'side' in r]
+    if pending:
+        steps.append(row('Tests due on this edition','本版尚需试算',
+                         ' '.join(r['en'] for r in pending), ''.join(r['zh'] for r in pending)))
+    return steps, survey
+
+
 def start(key, body):
     from .result_guidance import collect
     m = core.model(key)
@@ -56,6 +116,45 @@ def active(m):
     if read(ROOT/ref['path'])['summary'] == m.get('summary'):
         return ref
     return None
+
+
+def selected_issue(comparison, model):
+    """Retain the reason to investigate at the baseline, separate from its hydraulics."""
+    ref = active(model)
+    from .hydraulic_triage import recommendation
+    comparison_issue = recommendation(dict(en='', zh=''), comparison=comparison)
+    if ref:
+        issue = read(ROOT/ref['path'])['issue']
+        if issue['code'] == comparison_issue['code']=='VERIFY_FLOW_PATH':
+            return dict(issue, action=comparison_issue['action'])
+        return issue
+    return comparison_issue
+
+
+def baseline_investigation(summary):
+    from .iteration_choice import latest
+    key = (summary.get('configuration') or {}).get('project_id')
+    if not key:
+        return None
+    folder = core.folder(key)
+    pointer = folder/'review'/'selected_baseline.json'
+    if not pointer.is_file():
+        return None
+    ref = read(pointer)
+    model = core.model(key)
+    source_path = core.folder(ref['source'])/'app.json'
+    if not source_path.is_file() or core.deletion_record(ref['source']).exists():
+        return None
+    record = latest(core.model(ref['source'])) or {}
+    chosen = dict(project_id=key, summary=model.get('summary'))
+    if (ref['selected'] != chosen or record.get('selected') != chosen or record.get('choice') != 'parent'
+            or record.get('token') != ref['token'] or not intact([chosen['summary']])
+            or read(ROOT/chosen['summary']['path'])['hydraulics']['run_id'] != summary['hydraulics'].get('run_id')):
+        return None
+    own = latest(model) or {}
+    if own.get('utc','') > record.get('utc',''):
+        return None
+    return record.get('investigation')
 
 
 def selection_row(summary):

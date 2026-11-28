@@ -525,6 +525,11 @@ def report_refresh_binding(m):
     if m.get('active_issue') or (m.get('parent_revision') or {}).get('issue'):
         from .iteration_choice import latest
         binding['issue_choice'] = (latest(m) or {}).get('token')
+    if m.get('id') and m.get('summary') and (folder(m['id'])/'review'/'selected_baseline.json').is_file():
+        from .issue_followup import baseline_investigation
+        linked = baseline_investigation(read(ROOT/m['summary']['path']))
+        if linked:
+            binding['selected_baseline_issue'] = digest(linked)
     return binding
 
 

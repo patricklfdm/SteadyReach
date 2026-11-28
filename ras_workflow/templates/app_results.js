@@ -56,6 +56,8 @@ function renderIterationChoices(parent,assessment,primary){
   if(['wait','parent','unavailable'].includes(record?.choice))selected.append(button('Resume review of this edition','继续复核本版',()=>saveChoice('review')));
   if(record?.choice==='parent'){
    selected.append(button('Open selected baseline','打开选用的基准版',async()=>{
+    await api('iteration-choice',{id:model.id,revision:model.revision,summary_hash:model.summary.sha256,
+     previous:record.token,choice:'parent',reason:record.reason||''});
     const target=record.selected;
     sessionStorage.setItem('selected-baseline/'+target.summary.sha256,JSON.stringify({id:model.id,token:record.token}));
     await open(target.project_id);

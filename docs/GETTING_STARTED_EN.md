@@ -11,6 +11,8 @@ On your first visit the new project form is open. On return, expand a saved proj
 3. Choose **Review calculation inputs**. **View checks to resolve** takes you to the blockers. After correcting inputs, save and refresh the list. When checks pass, **Go to final confirmation** takes you to the checkbox. Confirm and run when you have reviewed the assumptions.
 4. On **Summary**, check the intended use and the limiting result. Open **Hydraulic review** for the evidence or an editable revision. Open **Reports and maps** for the PDFs and delivery folders.
 
+If **Do this first** asks for an invert, outlet stage or floodplain opening, select **Download survey task**. The same ZIP is available from the offline handoff. Return the filled rows and their original records through **Import returned measurements**. The new edition lists the affected inputs and carries forward verified confirmations.
+
 On your first visit, open **Try a worked river example**. Choose a Manning’s n, inspect the water-level change at RS 516 for the same East Fork flood, and open the practice report to compare all four sections. The exercise uses verified HEC-RAS outputs and keeps your selection in this browser tab. When starting your own location, choose the site type. Use the river option for a reach between bridges whose structures are excluded. Use the culvert option to calculate barrel flow, headwater or road overflow.
 
 ## Site data, checks and revisions
