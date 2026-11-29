@@ -46,7 +46,7 @@ $Token = ($Migration | ConvertFrom-Json).token
 & $Tool scripts/deployment.py open --control $Control
 ```
 
-Preparation verifies the backup, the migrated files, source attachments, native results and available delivery pairs with each version's own project reader. Switching updates the administrator's active-installation pointer. Open the service through the control command to use that pointer. After closing the candidate, use `rollback --control $Control --token $Token` in place of `switch` to select the previous installation. Work created after switching remains in the candidate directory. Preserve that work separately when rolling back.
+Preparation verifies the backup, migrated files, source attachments, native results and available delivery pairs with each version's own project reader. Switching updates the active-installation pointer. Open the service through the control command to use that pointer. After closing the candidate, use `rollback --control $Control --token $Token` to select the previous installation. When candidate project data have changed, rollback writes and verifies a new backup beside the migration archive first. Find its path and SHA-256 under `preserved_work` in the receipt. If storage is insufficient, the candidate stays active.
 
 ## Recover a queued job
 

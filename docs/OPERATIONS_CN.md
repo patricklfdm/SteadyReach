@@ -46,7 +46,7 @@ $Token = ($Migration | ConvertFrom-Json).token
 & $Tool scripts/deployment.py open --control $Control
 ```
 
-准备步骤校验备份及迁移文件，并分别用旧版和新版的工程读取器核对原始附件、水力结果和已有的两种交付包。`switch` 更新管理员的当前版本记录，随后用 `open` 打开所选安装。需要回滚时关闭新版服务，将上面的 `switch` 改为 `rollback`，使用原令牌。切换后新增的工作仍在新版目录，回滚前单独保存这部分修改。
+准备步骤校验备份及迁移文件，并分别用旧版和新版的工程读取器核对原始附件、水力结果和已有的两种交付包。`switch` 更新当前版本记录，随后用 `open` 打开所选安装。需要回退时关闭新版服务，执行 `rollback --control $Control --token $Token`。新版工程有变动时，程序先在原迁移备份旁写入并校验新备份。回退凭据的 `preserved_work` 给出备份路径和 SHA-256。空间不足时新版保持激活。
 
 ## 恢复队列任务
 

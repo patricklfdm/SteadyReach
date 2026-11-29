@@ -1,6 +1,6 @@
 # From a model input to an engineering decision
 
-[简体中文](ENGINEERING_DECISIONS_CN.md) · [Getting started](GETTING_STARTED_EN.md) · [Operations](OPERATIONS_EN.md)
+[简体中文](ENGINEERING_DECISIONS_CN.md) · [Getting started](GETTING_STARTED_EN.md) · [Field coverage and survey priorities](FIELD_COVERAGE_EN.md) · [Operations](OPERATIONS_EN.md)
 
 ## Before a run
 

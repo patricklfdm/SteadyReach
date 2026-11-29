@@ -1,6 +1,6 @@
 # 从模型输入到工程判断
 
-[English](ENGINEERING_DECISIONS_EN.md) · [入门指南](GETTING_STARTED_CN.md) · [安装与恢复](OPERATIONS_CN.md)
+[English](ENGINEERING_DECISIONS_EN.md) · [入门指南](GETTING_STARTED_CN.md) · [实测覆盖与补测优先级](FIELD_COVERAGE_CN.md) · [安装与恢复](OPERATIONS_CN.md)
 
 ## 计算前
 
