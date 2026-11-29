@@ -1,10 +1,21 @@
 import unittest
 from unittest.mock import patch
+import numpy as np
 
 from ras_workflow import crossing_choice, edition_advice, edition_history, river_review
 
 
 class EditionLimits(unittest.TestCase):
+    def test_native_road_compaction_at_midway_elevation_preserves_real_changes(self):
+        from ras_workflow.native_geometry import _redundant_road_points_only
+        wanted=np.array([[48.181,743.217],[50.485,743.122],[52.790,743.027],[55.094,742.932]])
+        actual=wanted[[0,-1]].astype(np.float32)
+        self.assertTrue(_redundant_road_points_only(wanted,actual))
+        wanted[2,1]+=.001
+        self.assertFalse(_redundant_road_points_only(wanted,actual))
+        step=np.array([[0.,743.],[1.,743.],[1.,743.02],[2.,743.]])
+        self.assertFalse(_redundant_road_points_only(step,step[[0,-1]].astype(np.float32)))
+
     def test_culvert_working_choice_requires_each_end_and_road_output(self):
         group=dict(group_id=0,name='Box',shape='box',barrel_count=3,flow_cfs=430.,representative_barrel_flow_cfs=143.33)
         profile=dict(profile_id='Q100',flow_cfs=457.,metrics=dict(headwater_wse_ft=730.,roadway_flow_software_cfs=27.),culvert_groups=[group])

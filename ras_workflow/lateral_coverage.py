@@ -14,7 +14,7 @@ SIGNIFICANT_SHARE = .20
 SHARE_CHANGE = .15
 
 
-def hydraulic_context(summary, profile_name='Q100'):
+def hydraulic_context(summary, profile_name=None):
     h=summary['hydraulics']
     if not intact([h['raw_hdf']]):
         raise ValueError('The parent result HDF changed')
@@ -24,7 +24,8 @@ def hydraulic_context(summary, profile_name='Q100'):
             return {}
         ids=[float(x['Station'].decode()) for x in file['Results/Steady/Output/Geometry Info/Cross Section Attributes']]
         names=[s.decode().strip() for s in file[BASE+'/Profile Names']]
-        profile=next((i for i,name in enumerate(names) if name==profile_name),None)
+        profile=next((i for i,name in enumerate(names) if
+                      (name.lower()=='q100' if profile_name is None else name==profile_name)),None)
         if profile is None:return {}
         if len(set(ids))!=len(ids) or len(set(names))!=len(names) or any(
                 table.shape!=(len(names),len(ids)) for table in (

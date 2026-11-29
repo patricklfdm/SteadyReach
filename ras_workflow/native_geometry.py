@@ -8,7 +8,7 @@ def _redundant_road_points_only(wanted, actual):
     RAS 7.0.1 can omit duplicate and collinear road vertices from the HDF
     while retaining every source vertex in the saved .g file. Retained HDF
     vertices must be an ordered subset. Every omitted vertex must lie on
-    its retained segment to 1e-5 ft; real steps/crest changes cannot disappear.
+    its retained segment to native elevation precision; real steps/crest changes cannot disappear.
     """
     if len(actual)>=len(wanted) or np.any(np.diff(wanted[:,0])<0):return False
     if not np.allclose(actual[0],wanted[0],rtol=0,atol=.002):return False
@@ -28,7 +28,12 @@ def _redundant_road_points_only(wanted, actual):
                 if not np.all(np.all(skipped==left,axis=1)|np.all(skipped==right,axis=1)):return False
             else:
                 elevation=left[1]+(skipped[:,0]-left[0])*(right[1]-left[1])/width
-                if np.any(np.abs(skipped[:,1]-elevation)>1e-5):return False
+                # The output profile stores float32 elevations. At e.g. 743 ft
+                # half a native unit in the last place exceeds 1e-5 ft.
+                # Cap the allowance at half the serialized 0.001 ft increment.
+                half_ulp=np.abs(np.spacing(np.asarray(elevation,dtype=actual.dtype)))*0.5
+                tolerance=np.clip(half_ulp,1e-5,0.0005)
+                if np.any(np.abs(skipped[:,1]-elevation)>tolerance):return False
         previous=current
     # Trailing repetitions are harmless, but dropping the end of the road is not.
     return bool(np.all(wanted[previous:]==wanted[previous]))
