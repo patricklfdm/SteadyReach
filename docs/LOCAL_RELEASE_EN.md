@@ -1,5 +1,17 @@
 # Local production review
 
+## Crossing and river edition gate
+
+Use a disposable Windows checkout with the configured solver, QGIS, PDF converter and release browser. Restore the sealed Midway crossing, Pagosa mixed-flow boundary batch, both Merced editions and their parent projects, evidence and catalogs. In a local JSON file set `midway`, `pagosa` and `merced` to the three **source project IDs**. Pagosa must contain the four confirmed Q100 endpoint trials. Merced must point to the revision with its RS 4700 comparison. Restore the New Madrid registered event under `status/field_followup`, including its measurement series, protocol, forecasts, native results, seal and score. Keep private attachments and site packages outside Git.
+
+```powershell
+python scripts/edition_release.py --fixtures status/edition_fixtures.json --out status/edition_gate
+```
+
+Repeat with the same output directory to resume. The gate tests simulated one-end and two-end survey returns at Midway, two successive Pagosa roughness revisions, and selection of the Merced reference edition. It reads both languages in the live result page, DOCX, PDF and offline start pages. It also checks missing PDFs, incompatible native packages, stale survey returns and a stale edition choice. The independent-event check reads both sealed native forecasts and the original registered interior observations before comparing the residuals with the frozen criteria. The expected New Madrid disposition is **Investigate**.
+
+For the complete standard local release, pass both `--midway-fixture <originals/fixture.json>` and `--edition-fixtures <three-projects.json>` to `scripts/release_check.py`. A missing edition fixture leaves the release pending. Allocate space for native runs and package copies on the isolation volume. Keep the final release receipt, verified handoffs, registered data and native results when retiring the disposable workspace.
+
 ## P20 held-out events on new reaches
 
 Use an isolated Windows checkout with HEC-RAS and the report converter configured. Place the USGS originals in `status/p20_sources` under the filenames in `examples/enterprise_pilot/big_river_sources.json`. Keep the compressed DEMs and original CSVs. The commands check all nine publisher files against their registered SHA-256. Use a new output directory inside the checkout and allow space for the native results, reports and archive.

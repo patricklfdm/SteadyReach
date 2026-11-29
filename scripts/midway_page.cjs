@@ -430,6 +430,15 @@ async function main() {
       await until('current?.parent_revision?.project_id==='+JSON.stringify(project));
       console.log(await evaluate('current.id'));return;
     }
+    if(mode==='edition-evidence'){
+      for(const language of ['en','zh']){
+        if(await evaluate('lang')!==language)await click('#language');
+        await until('!busy && !!document.querySelector("#edition-brief dd") && lang==='+JSON.stringify(language));
+        const displayed=await evaluate('Array.from(document.querySelectorAll("#edition-brief dd"),e=>e.textContent)');
+        for(const row of input.rows)if(!displayed.includes(row[language]))throw Error('Missing '+language+' result-page text: '+row[language]);
+      }
+      console.log('Verified both result-page languages');return;
+    }
     if(mode==='edition-outcomes'){
       await until('document.querySelector("[data-review=endpoints]")?.textContent==='+JSON.stringify(input.caption));
       await until('document.querySelector(".result-assessment")?.textContent.includes('+JSON.stringify(input.metric)+')');
@@ -495,6 +504,10 @@ async function main() {
       await buttonByName('Keep previous calculation');
       await buttonByName('Open selected baseline');
       await until('current?.id==='+JSON.stringify(input.parent));
+      if(await evaluate('!!current.exports_need_refresh')){
+        await buttonByName('Update reports and both packages');
+        await until('!current.exports_need_refresh && !!current.delivery?.minimal');
+      }
       await click('#result-tab-delivery');
       await buttonByName('Verify packages and create recipient guide');
       await until('document.querySelector("#transfer-status code")?.textContent.includes("Handoff_")');
@@ -507,6 +520,10 @@ async function main() {
       await buttonByName('Resume review of this edition');
       await fieldValue('edition-choice-note','Use the nominal width in the supplemental memo for conditional screening.');
       await buttonByName('Use this revision');
+      if(await evaluate('!!current.exports_need_refresh')){
+        await buttonByName('Update reports and both packages');
+        await until('!current.exports_need_refresh && !!current.delivery?.minimal');
+      }
       await buttonByName('Prepare handoff for the selected use');
       await until('document.querySelector("#transfer-status code")?.textContent.includes("Handoff_")');
       console.log(await evaluate('document.querySelector("#transfer-status code").textContent'));return;

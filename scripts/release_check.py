@@ -187,12 +187,26 @@ def run_checks(args,root):
             except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError) as exc:
                 result['p10']=dict(status='FAILED',error=str(exc))
                 passed=False
+    fixtures=getattr(args,'edition_fixtures',None) or os.environ.get('STEADYREACH_EDITION_FIXTURES')
+    if not fixtures:
+        result['edition_handoff']=dict(status='REQUIRED',reason='Provide --edition-fixtures in an isolated checkout containing Midway, Pagosa, Merced and the registered flood replay.')
+        passed=False
+    elif not passed:
+        result['edition_handoff']=dict(status='NOT_RUN',reason='Resolve the preceding release check first.')
+    else:
+        from edition_release import run as edition_gate
+        try:
+            edition_gate(Path(fixtures),root/'edition_handoff')
+            result['edition_handoff']=dict(status='PASSED',sha256=sha(root/'edition_handoff/release.json'))
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError) as exc:
+            result['edition_handoff']=dict(status='FAILED',error=str(exc));passed=False
     result['status']='SOFTWARE_CHECKS_PASSED' if passed else 'NEEDS_ATTENTION'
     save(root/'release.json',result);print(root/'release.json');return 0 if passed else 1
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--packet',type=Path)
+    p.add_argument('--edition-fixtures',type=Path,help='Three saved projects used by the required edition/holdout gate')
     p.add_argument('--project',action='append',default=[]);p.add_argument('--session',type=Path)
     p.add_argument('--cohort',type=Path,help='JSON object mapping pilot site names to their project IDs')
     p.add_argument('--p2',action='store_true',help='Require the measured river replay, independent river revision and Midway recipient checks')

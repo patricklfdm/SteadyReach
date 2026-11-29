@@ -1,5 +1,17 @@
 # 本机生产复核
 
+## 涵洞与河道选版的发版必测
+
+在独立 Windows 副本配置求解器、QGIS、PDF 转换器和验收浏览器。恢复 Midway 涵洞、Pagosa 混合流边界批次、Merced 两个版本，以及它们关联的父版、证据和目录清单。创建本地 JSON 文件，用 `midway`、`pagosa`、`merced` 三个键分别填写**源项目 ID**。Pagosa 须含四个已确认的 Q100 边界端值试算，Merced 指向含 RS 4700 对比的修订版。将 New Madrid 的原始测站序列、登记文件、两级预报、原生结果、封存记录和评分恢复到 `status/field_followup`。私有附件和场地交付包留在 Git 以外。
+
+```powershell
+python scripts/edition_release.py --fixtures status/edition_fixtures.json --out status/edition_gate
+```
+
+中断后用同一输出目录续跑。验收会在 Midway 分别回传一端和两端模拟涵底记录，在 Pagosa 连续修订两次糙率，在 Merced 选回参考版。逐项比对真实结果页、DOCX、PDF 和离线交接首页的双语说明，并试验缺失 PDF、串版原生包、过期补测表和过期选版。独立事件检查回读两级原生预报和原件中的河段内水位，按冻结条件复核误差。New Madrid 的预期工程处置为**需调查**。
+
+整套标准同机发版使用 `scripts/release_check.py`，同时传入 `--midway-fixture <原件目录/fixture.json>` 和 `--edition-fixtures <三项目.json>`。缺少选版验收资料时，发版状态保持待处理。在隔离盘为原生结果及复制的交付包预留空间。退役副本时保留发版回执、已核对的交接包、登记资料及原生结果。
+
 ## P20 新河段留出事件核验
 
 使用独立的 Windows 检出目录及已配置的 HEC-RAS 和报告转换器。按 `examples/enterprise_pilot/big_river_sources.json` 的文件名将 USGS 原件存入 `status/p20_sources`，保留压缩 DEM 和原始 CSV。以下命令会核对九个原件的 SHA-256。验收目录应为本次新建，放在当前检出目录内。开始前留出原生结果、报告和归档所需的空间。

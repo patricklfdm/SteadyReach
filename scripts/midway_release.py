@@ -1,11 +1,15 @@
 """Replay the Midway baseline, supplemental geometry, wet-end revision and portable handoff."""
+import base64
 import csv
+import io
+import json
 import shutil
 from html.parser import HTMLParser
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 import sys
 from pathlib import Path
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -91,7 +95,18 @@ def verify_detached(folder, expected, baseline):
     class Links(HTMLParser):
         def handle_starttag(self, tag, attrs):
             if tag=='a':
-                link=dict(attrs)['href']
+                attr=dict(attrs)
+                link=attr['href']
+                prefix='data:application/zip;base64,'
+                if link.startswith(prefix):
+                    need(attr.get('download','').lower().endswith('.zip'),'Missing survey task filename')
+                    with ZipFile(io.BytesIO(base64.b64decode(link[len(prefix):],validate=True))) as packet:
+                        need(packet.testzip() is None and {'Survey_locations.geojson','Field_values.csv','Manifest.json','Read_me.txt'}<=set(packet.namelist()),
+                             'Incomplete embedded survey task')
+                        manifest=json.loads(packet.read('Manifest.json'))
+                        need(manifest['summary']==expected['summary'] and manifest['run_id']==expected['run_id'],
+                             'Embedded survey task belongs to a different calculation')
+                    return
                 url=urlsplit(link)
                 member=(self.base/unquote(url.path)).resolve()
                 need(not url.scheme and not url.netloc and member.is_relative_to(self.base) and member.is_file(),
