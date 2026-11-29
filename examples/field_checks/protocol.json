@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "sources": {
+    "river": {
+      "publication": "USGS OFR 82-359, tables 49 and 50, printed pp. 102 and 110",
+      "url": "https://pubs.usgs.gov/of/1982/0359/report.pdf",
+      "sha256": "d0489f340921a87db7d290d4a4cea61a0c1c30b9afa4638dabb7869f333f0ab7"
+    },
+    "bed": {
+      "publication": "USGS OFR 80-1190, tables 4–7",
+      "url": "https://pubs.usgs.gov/of/1980/1190/report.pdf",
+      "sha256": "32626c5beafb670425d343cd80f93f62a8cb24392795cfa6837d9e042832f457"
+    },
+    "culvert": {
+      "publication": "Lang, Love and Trush (2004), tables 3-2 and 5-1, printed pp. 6 and 21",
+      "url": "https://www.fs.usda.gov/biology/nsaec/fishxing/fplibrary/Lang_2004_Improving_stream_crossing_for_fish_passage_FINAL.pdf",
+      "sha256": "606f6909b1a4df9d8dd5e7478de467ba32292be0bb28b27039ef22396e2681c6"
+    }
+  },
+  "river": {
+    "event": "1980-06-12",
+    "flow_m3s": 30.6,
+    "flow_basis": "Table 50 at station 0000, 12:30. Event discharge associated with the gage stage, not a separate measurement at each model section.",
+    "training_sha256": "815062991a7f1be812abba6078d41cfec0606bab2981a9986a35c57f3055e3ba",
+    "bed_survey": "1979-05-21",
+    "calibration_date": "1979-05-30",
+    "n": 0.035,
+    "boundary": {
+      "rs": 220,
+      "bank_stages_m": [
+        6.9,
+        6.89
+      ],
+      "time": "12:25"
+    },
+    "holdouts": [
+      301,
+      421
+    ],
+    "diagnostic_rs": 516,
+    "absolute_stage_tolerance_ft": 0.3,
+    "boundary_readback_ft": 0.01,
+    "local_flow_readback_cfs": 0.1,
+    "stage_uncertainty_ft": null
+  },
+  "culvert": {
+    "site": "Morrison Gulch at South Quarry Road, tributary to Jacoby Creek, Humboldt County, California",
+    "shape": "circular corrugated steel",
+    "diameter_ft": 5,
+    "length_ft": 50,
+    "slope": 0.01,
+    "inlet": "projecting",
+    "outlet": "perched",
+    "training": {
+      "flow_cfs": 6.7,
+      "n": 0.028,
+      "basis": "Published low-flow row only"
+    },
+    "holdout_flows_cfs": [
+      11.9,
+      17.3
+    ],
+    "quantity": "uniform-flow barrel depth",
+    "depth_tolerance_ft": 0.15,
+    "depth_uncertainty_ft": null,
+    "method": "US customary Manning normal depth on the increasing, part-full branch. Independent component check only.",
+    "crossing_requirements": [
+      "event headwater and downstream control tied to the approach sections",
+      "surveyed approach and exit cross sections and road crest on a common vertical datum",
+      "independent road discharge for any flow-split claim"
+    ]
+  },
+  "rules": [
+    "Freeze source hashes, geometry, coefficients, station roles and thresholds before prediction.",
+    "Score computed minus observed only at predeclared holdouts. Retain all residuals.",
+    "Known uncertainty: require abs(error) + uncertainty <= threshold. Missing absolute accuracy keeps field use pending even if the numerical comparison passes. An absolute residual beyond threshold remains exceeded.",
+    "Any wet section endpoint limits the river result to diagnostic use until the geometry is reviewed.",
+    "No event-specific retuning. Boundary, upstream diagnostic, indirect discharges and calibration values cannot count as independent scores."
+  ]
+}

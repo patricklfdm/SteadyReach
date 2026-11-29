@@ -16,14 +16,10 @@ FT = 1 / 0.3048
 GRID = 'LOCAL_CS["USGS surveyed river chainage",LOCAL_DATUM["Local survey",0],UNIT["foot",0.3048],AXIS["X",EAST],AXIS["Y",NORTH]]'
 
 
-def trial(folder, spec, event, n_value, engine):
-    folder.mkdir()
-    observation = {r['rs']: r for r in event['observations']}
+def river_inputs(spec, boundary_stage_m, flow_m3s, profile, n_value):
     sections = spec['sections']
-    assert set(observation) == {r['rs'] for r in sections}
-    ds = sections[-1]['rs']
     offset = spec['offset_m']
-    boundary = (observation[ds]['stage_m'] + offset) * FT
+    boundary = (boundary_stage_m + offset) * FT
     geometry = dict(schema_version='1.0', model_type='river', river='East Fork', reach='0220 to 0516',
                     hydraulic_unit='international_ft', horizontal_crs=GRID, map_reference='local_survey_chainage',
                     channel_geometry_basis='surveyed_channel', vertical_datum=spec['datum'],
@@ -40,8 +36,18 @@ def trial(folder, spec, event, n_value, engine):
             bank_stations_ft=[v*FT for v in sec['banks_m']], center_xy=[0,y],
             cutline_xy=[[mid-x[0],y],[mid-x[-1],y]], reach_lengths_ft=[reach]*3,
             expansion_contraction=spec['losses_expansion_contraction']))
-    scenario = dict(id=event['role'], channel_n=n_value, overbank_n=n_value,
-                    profiles=[dict(id=event['role'].upper(),flow_cfs=round(event['flow_m3s']*FT**3,3))])
+    scenario = dict(id=profile, channel_n=n_value, overbank_n=n_value,
+                    profiles=[dict(id=profile.upper(),flow_cfs=round(flow_m3s*FT**3,3))])
+    return geometry, scenario
+
+
+def trial(folder, spec, event, n_value, engine):
+    folder.mkdir()
+    observation = {r['rs']: r for r in event['observations']}
+    assert set(observation) == {r['rs'] for r in spec['sections']}
+    ds = spec['sections'][-1]['rs']
+    offset = spec['offset_m']
+    geometry, scenario = river_inputs(spec, observation[ds]['stage_m'], event['flow_m3s'], event['role'], n_value)
     c.save(folder/'inputs.json', dict(geometry=geometry,scenario=scenario,event=event))
     project, expected = native.build(folder/'model',{'project_id':'east_fork_wy','solver_logging':'diagnostic'},
                                      scenario, geometry, survey_stationing_only=True)

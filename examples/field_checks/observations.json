@@ -1,0 +1,11 @@
+{
+  "river": {
+    "event": "1980-06-12",
+    "interior": [{"rs":301,"time":"12:21","bank_m":[6.98,6.96]}, {"rs":421,"time":"12:17","bank_m":[7.05,6.99]}],
+    "upstream_diagnostic": {"rs":516,"time":"12:15","bank_m":[7.07,7.07]}
+  },
+  "culvert": {
+    "quantity": "uniform-flow barrel depth",
+    "observations": [{"flow_cfs":11.9,"depth_ft":1.13}, {"flow_cfs":17.3,"depth_ft":1.20}]
+  }
+}
