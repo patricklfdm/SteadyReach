@@ -47,11 +47,13 @@ class EditionLimits(unittest.TestCase):
             if name=='August':return {}
             return {100.:(70.,.3,.1),200.:(71.,.4,.1)}
         with patch('ras_workflow.lateral_coverage.hydraulic_context',side_effect=native):
-            delta=river_review.overbank_changes(old,new,{'100':dict(location_status='SAME_CENTER'),'200':dict(location_status='MOVED')})
+            delta=river_review.overbank_changes(old,new,{'100':dict(location_status='SAME_CENTER'),'200':dict(location_status='MOVED'),
+                                                        '300':dict(location_status='SAME_CENTER')})
         self.assertEqual([(r['profile'],r['station']) for r in delta['rows']],[('Q100',100.),('Q50',100.)])
         limits=edition_history.comparison_limits(dict(status='COMPARISON_NOT_ACCEPTANCE',overbank_changes=delta))
         en=' '.join(r['en'] for r in limits)
-        for value in ('Q200. Profile or discharge differs','Q50 · RS 200','August. Native floodplain table unavailable'):
+        for value in ('Q200. Profile or discharge differs','Q50 · RS 200','Q50 · RS 300. Native left and right flows are incomplete',
+                      'August. Native floodplain table unavailable'):
             self.assertIn(value,en)
 
     def test_corrupt_prior_evidence_cannot_generate_advice(self):

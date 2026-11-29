@@ -18,6 +18,7 @@ def comparison_limits(comparison):
                              r['profile']==profile and r['reason']==reason and 'station' in r)
         location = f' · RS {stations}' if stations else ''
         label = dict(UNMATCHED_SECTION=('Section or center differs','断面或中心不对应'),
+                     MISSING_OVERBANK_VALUES=('Native left and right flows are incomplete in one or both editions','至少一版缺少完整的原生左右漫滩流量'),
                      NATIVE_TABLE_UNAVAILABLE=('Native floodplain table unavailable','缺少可用的原生漫滩流量表'),
                      FLOW_OR_EVENT_MISMATCH=('Profile or discharge differs','工况或流量不同'))[reason]
         rows.append(row('Limits of comparison','比较范围限制',

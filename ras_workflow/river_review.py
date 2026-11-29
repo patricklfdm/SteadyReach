@@ -91,9 +91,13 @@ def overbank_changes(previous, current, locations):
         if not before or not after:
             unavailable.append(dict(profile=name,reason='NATIVE_TABLE_UNAVAILABLE'))
             continue
-        for rs in sorted(before.keys() | after.keys(), reverse=True):
-            if rs not in before or rs not in after or locations.get(station_key(rs), {}).get('location_status') != 'SAME_CENTER':
+        stations = before.keys() | after.keys() | {float(key) for key in locations}
+        for rs in sorted(stations, reverse=True):
+            if locations.get(station_key(rs), {}).get('location_status') != 'SAME_CENTER':
                 unavailable.append(dict(profile=name,station=rs,reason='UNMATCHED_SECTION'))
+                continue
+            if rs not in before or rs not in after:
+                unavailable.append(dict(profile=name,station=rs,reason='MISSING_OVERBANK_VALUES'))
                 continue
             old, new = before[rs], after[rs]
             comparisons.append(dict(profile=name,station=rs, previous_percent=[100*v for v in old[1:]],
