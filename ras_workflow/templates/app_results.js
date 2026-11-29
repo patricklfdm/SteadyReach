@@ -335,6 +335,8 @@ function renderResultTools(parent,delivery){
  renderNextReview(parent);
  const advanced=details(parent,'Investigate the results and compare scenarios','深入核查结果与比较工况');
  if(current.model_type==='river'&&!current.native_review){renderWarningStudy(advanced);renderFloodplain(advanced);renderRiverComparison(advanced);renderRiverObservations(advanced);renderFieldFeedback(advanced);}
+ if(current.production_scope?.validation_plan?.some(r=>r.role==='holdout')&&!current.native_review)renderStageReturn(advanced);
+ if(current.production_scope?.quantity_protocol&&!current.native_review)renderQuantityReturn(advanced);
  renderCheckBatch(advanced);
  renderResultAtlas(advanced);
  renderStudy(advanced);

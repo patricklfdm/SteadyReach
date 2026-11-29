@@ -66,3 +66,42 @@ function renderRiverObservations(parent){
  if(current.pending_study_plan?.analysis_kind==='river_observed_event')preview(current.pending_study_plan,current.pending_study.sha256);
  for(const result of current.observed_events||[]){const group=details(box,'Computed event '+result.event.date,'已计算事件 '+result.event.date);showRows(result.rows,group);}
 }
+
+function renderStageReturn(parent){
+ const box=details(parent,'Rescore reserved stages on this run','在本次原生结果上复核预留水位');
+ box.id='qa-tool-rescore-stages';
+ box.append(el('p',tr('Use the registered event, date and interior station. Confirm measured discharge, datum, units and source. The original run ID is retained.','使用算前登记的事件、日期和内点断面，核对实测流量、基准、单位和原件。评分沿用原运行号。')));
+ const template=el('a',tr('Download observation CSV header','下载观测 CSV 表头'));template.href='observation-template.csv';template.download='observations.csv';box.append(template);
+ const file=field(box,'stage-return-file','Measured stages CSV','实测水位 CSV','','file');file.accept='.csv,text/csv';
+ box.append(button('Check measurements and rescore','核对观测并重新评分',async()=>{
+  const selected=file.files[0];if(!selected||selected.size>2000000)throw Error(tr('Select a CSV up to 2 MB.','请选择不超过 2 MB 的 CSV。'));
+  const key=current.id,revision=current.revision,summary_hash=current.summary.sha256;
+  const result=await api('rescore-stages',{id:key,revision,summary_hash,csv:await selected.text()});
+  await open(key);notify(tr('Rescored measurements','已复核观测')+' · '+result.rows+' · '+result.run);
+ }));
+}
+
+function renderQuantityReturn(parent){
+ const scope=current.production_scope,spec=scope.quantity_protocol,target=scope.delivery_quantity;
+ const box=details(parent,'Compare a reserved field quantity','复核已登记的分流或道路观测');
+ box.id='qa-tool-quantity-return';
+ box.append(el('p',[spec.event,spec.date,spec.profile,'RS '+spec.rs,spec.side,spec.tolerance_cfs&&spec.tolerance_cfs+' cfs',spec.basis].filter(Boolean).join(' · ')));
+ const unit=field(box,'return-unit','Discharge unit','流量单位','cfs','select',[['cfs','cfs','cfs'],['m3/s','m³/s','m³/s']]);
+ const total=field(box,'return-total','Total event discharge','实测事件总流量','','number');
+ let flow,accuracy,wet;
+ if(target==='overtopping')wet=field(box,'crest-wet','Condition at the road crest','事件时路面低点情况','','select',[['','Select','请选择'],['yes','Wet','过水'],['no','Dry','未过水']]);
+ else{
+  flow=field(box,'return-discharge','Measured discharge at this location','该位置实测分流量','','number');
+  accuracy=field(box,'return-accuracy','Measurement uncertainty (blank if unknown)','测流不确定度（未知留空）','','number');
+ }
+ const file=field(box,'quantity-original','Original field record','观测原件','','file');file.accept='.csv,.pdf,.txt,.png,.jpg,.jpeg,.xlsx';
+ const agreed=check(box,'This original records a direct observation at the displayed event and location.','原件载有上列事件和位置的直接现场观测。',false,()=>{});
+ box.append(button('Compare with this native run','与本版原生结果对比',async()=>{
+  if(!agreed.checked||!file.files[0]||total.value===''||(wet?!wet.value:flow.value===''))throw Error(tr('Complete the observation and attach its field record.','请填写观测值、确认位置和事件，并附现场原件。'));
+  const observation={...spec,unit:unit.value,total:Number(total.value),method:wet?'timed_field_observation':'direct_discharge'};
+  if(wet)observation.wet=wet.value==='yes';else Object.assign(observation,{observed:Number(flow.value),uncertainty:accuracy.value===''?null:Number(accuracy.value)});
+  const key=current.id,revision=current.revision,summary_hash=current.summary.sha256;
+  const [original]=await encodeFiles([file.files[0]]);
+  const r=await api('quantity-return',{id:key,revision,summary_hash,observation,original});await open(key);notify(tr(r.en,r.zh));
+ }));
+}

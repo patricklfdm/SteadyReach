@@ -230,6 +230,12 @@ def create():
                     elif route=='river-observations':
                         from .river_observations import import_table
                         result=import_table(key,body)
+                    elif route=='quantity-return':
+                        from .quantity_return import attach
+                        result=attach(key,body)
+                    elif route=='rescore-stages':
+                        from .stage_return import attach
+                        result=attach(key,body)
                     elif route=='qgis-preview':
                         from .app_desktop import qgis
                         result=qgis(key,body)

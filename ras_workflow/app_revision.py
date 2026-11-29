@@ -101,7 +101,7 @@ def create_draft(parent,body,preparation_task=None,field_return=None):
     m.pop('latest_factor_diagnostic',None)
     m.pop('recovered_task',None)
     for field in ('summary','engine_state','active_project','latest_reports','latest_delivery','previous_delivery','run_confirmation','pending_review','task','run_scenario','exports_need_refresh','pending_study','active_study','latest_study','latest_spacing','latest_coverage','latest_coverage_exports','automatic_preparation','automatic_options','exit_code','sensitivity_suggestions','latest_reports_binding','pending_check_batch','active_check_batch','latest_check_batch','automatic_next_review',
-                  'latest_geometry_comparison','latest_warning_study','river_observations','latest_observed_event','observed_event_history','native_export_attempt','assessment_area','extent_review','extent_decision'):
+                  'latest_geometry_comparison','latest_warning_study','river_observations','scored_stage_returns','verified_quantity_return','latest_observed_event','observed_event_history','native_export_attempt','assessment_area','extent_review','extent_decision'):
         m.pop(field,None)
     origin=source['summary'] if source else parent['summary']
     m.update(id=key2,title=c['title'],project=rel(folder/'initial.json'),session=session['session'],revision=0,

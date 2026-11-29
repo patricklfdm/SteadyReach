@@ -2,6 +2,30 @@
 
 [简体中文](README.zh-CN.md) · [Field coverage](../../docs/FIELD_COVERAGE_EN.md)
 
+## Same-season East Fork and native Mercer Creek replay
+
+Download the three original PDFs in command-line order. The [1980 East Fork survey](https://pubs.usgs.gov/of/1982/0360/report.pdf) gives the bed at one-metre transverse intervals. The [1980 event tables](https://pubs.usgs.gov/of/1982/0359/report.pdf) give event flow and paired stage readings. The [USGS Mercer Creek crossing example](https://pubs.usgs.gov/wri/1998/4166/report.pdf) gives the 30-inch pipe, invert elevations, current-meter discharge and high-water marks.
+
+In a checkout with HEC-RAS configured, use a new output directory for each registration. Supply paths to the downloaded PDFs under the names you used locally.
+
+```powershell
+python examples/field_checks/event_replay.py freeze status/event_trial EastForkSurvey.pdf EastForkEvents.pdf Mercer.pdf
+python examples/field_checks/event_replay.py predict status/event_trial
+python examples/field_checks/event_replay.py score status/event_trial
+```
+
+Registration fingerprints the inputs, original transcriptions and numerical limits. Predictions are sealed in five native projects before scoring. Residuals below are modeled minus observed. All elevations and residuals listed here are in feet.
+
+| Case | Comparison | Evidence still needed |
+| --- | --- | --- |
+| East Fork, June 12, 1980, 30.6 m³/s | With the June 12 survey and fixed n = 0.035, RS 301 and 421 residuals are −0.010 and +0.162. All four measured sections have submerged ends. This event was previously exposed. | Extend the survey to flood limits and document the combined vertical uncertainty and timing of the flow and stages. |
+| East Fork, June 20 evening, 24.5 m³/s | Reserved later pulse with the same bed and roughness. Residuals are −0.048 and −0.012. RS 301 and 421 still have submerged ends. Maximum spacing differences for 4 → 7 → 13 sections are 0.0254 and 0.0049. | The 0.30-ft station and 0.10-ft numerical limits are diagnostic. Intermediate sections are interpolated. A different event, Q100 and floodplain discharge each need their own support. |
+| Mercer Creek, 21.5 cfs | Prescribe the 8.14-ft tailwater. Two plausible beveled entrances both yield 8.723 ft at the approach, compared with the 8.65-ft high-water mark, a +0.073-ft residual against a 0.15-ft diagnostic limit. | Tie approach, exit and road geometry to the event and quantify vertical uncertainty. The assumed 12-ft crest and transferred exit section are diagnostic. Road wetting, road discharge and flow-split balance are unresolved. The original publication's 8.68 ft is a separate CAP calculation. |
+
+For a disposable saved Pagosa revision with all four endpoint trials, run `python scripts/missing_boundary_handoff.py PROJECT_ID status/single_boundary`. The release check adjusts one endpoint, authenticates three previously computed cases, computes the missing case and verifies a diagnostic handoff in both languages. It preserves the engineering recommendation to await field evidence.
+
+## Earlier field comparisons
+
 These are two historical field comparisons within the local 1D steady workflow. They answer different questions. The first uses a native HEC-RAS water-surface profile. The second tests partially full pipe hydraulics against measured interior depth. Its result has no headwater or roadway-flow rating.
 
 | Record | Prediction inputs | Independent comparison |

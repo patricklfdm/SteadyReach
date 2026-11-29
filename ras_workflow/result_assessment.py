@@ -254,7 +254,7 @@ def assess(model, path, summary, diagnostics, studies, guidance):
     if review.get('source'):sources.append(review['source'])
     verified_review=review['status']=='CLOSED_WITH_RECORDED_CONDITIONS'
     river={}
-    if is_river and editable:
+    if editable and (is_river or model.get('verified_quantity_return') or model.get('scored_stage_returns')):
         from .river_review_report import collect
         try:
             river,refs=collect(path,summary)
@@ -397,7 +397,7 @@ def assess(model, path, summary, diagnostics, studies, guidance):
             comparison=compare(dict(parent_revision=origin),summary)
         except EVIDENCE_ERRORS:
             comparison=None
-    result['purpose_decision']=evaluate(summary,reviewed_events,comparison,studies)
+    result['purpose_decision']=evaluate(summary,reviewed_events,comparison,studies,river.get('quantity_check'))
     from .edition_brief import build as edition_brief
     from .review_decisions import site_steps
     result['review_steps']=site_steps(scope,reviewed_events,studies) if is_river else []

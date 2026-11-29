@@ -87,7 +87,7 @@ def geometry_errors(g,allow_synthetic=False,*,survey_stationing_only=False):
         need(isinstance(value,str) and 0<len(value)<=16 and value.isascii() and not any(x in value for x in ',\n\r'),'Native '+key+' name must be ASCII 1..16 characters without commas/newlines')
     try:
         crs=CRS.from_user_input(g['horizontal_crs'])
-        local_survey=(survey_stationing_only and is_river(g) and g.get('channel_geometry_basis')=='surveyed_channel'
+        local_survey=(survey_stationing_only and g.get('channel_geometry_basis') in ('surveyed_channel','conditional_approach_survey')
                       and crs.is_engineering and g.get('map_reference')=='local_survey_chainage')
         need(crs.is_projected or local_survey, 'Projected GIS CRS required for georeferenced work')
     except Exception: errors.append('Invalid horizontal_crs')
@@ -145,7 +145,7 @@ def geometry_errors(g,allow_synthetic=False,*,survey_stationing_only=False):
             for k in ['entrance_loss','exit_loss']:
                 need(finite(b.get(k)) and b[k]>=0,'Nonnegative '+k+' required')
             need(isinstance(b.get('count'),int) and 1<=b['count']<=25,'barrel count 1..25')
-            need(b.get('chart_scale') in ([[8,1],[8,2],[10,2]] if b.get('shape')=='box' else [[1,1]]),'Chart/scale outside validated adapter')
+            need(b.get('chart_scale') in ([[8,1],[8,2],[10,2]] if b.get('shape')=='box' else [[1,1],[3,1],[3,2]]),'Chart/scale outside validated adapter')
             need(bool(b.get('bottom_type')) and bool(b.get('inlet_description')),'Floor and inlet description required')
             blocked=b.get('depth_blocked_ft');rise=b.get('rise_ft');bottom_depth=b.get('bottom_n_depth_ft',0.)
             need(finite(blocked) and finite(rise) and 0<=blocked<rise,'Explicit depth blocked must be >=0 and less than rise; full closure uses an explicit removed-barrel scenario')
@@ -188,12 +188,7 @@ def geometry_errors(g,allow_synthetic=False,*,survey_stationing_only=False):
             need(finite(road.get(k)) and road[k]>0,'Road '+k+' required')
     regime=g.get('flow_regime','mixed')
     need(regime in ['subcritical','mixed'],'Select a supported steady flow regime: subcritical or mixed')
-    if is_river(g):
-        errors.extend(boundary_errors(g))
-    else:
-        for side in (['downstream'] if regime=='subcritical' else ['upstream','downstream']):
-            v=g.get('boundary_slopes',{}).get(side)
-            need(finite(v) and v>0,'Positive normal-depth slope required: '+side)
+    errors.extend(boundary_errors(g))
     need(bool(g.get('provenance')),'Geometry provenance required')
     errors.extend(q['code']+' XS '+','.join(map(str,q['sections'])) for q in spatial_issues(xs))
     errors.extend(review_errors(g))
@@ -237,7 +232,7 @@ def gate(path, c, scenario):
             try:
                 g=read(safe_path(path.parent,c['geometry']))
                 if is_river(g)!=is_river(c):missing.append('Project/geometry model types differ')
-                if is_river(g):missing.extend(boundary_errors(g,len(scenario.get('profiles',[]))))
+                missing.extend(boundary_errors(g,len(scenario.get('profiles',[]))))
                 missing.extend(geometry_errors(g,c['case_kind']=='software_validation'))
             except Exception as e:missing.append('Invalid geometry input: '+str(e))
         if not c.get('geometry_review'): missing.append('Recorded geometry review')

@@ -2,6 +2,28 @@
 
 [English](README.md) · [实测覆盖范围](../../docs/FIELD_COVERAGE_CN.md)
 
+## East Fork 同年河床与 Mercer Creek 原生涵前水位
+
+按命令的次序准备三份 PDF。[East Fork 1980 年测量表](https://pubs.usgs.gov/of/1982/0360/report.pdf) 提供每米横距的实测河床。[同期水文表](https://pubs.usgs.gov/of/1982/0359/report.pdf) 提供流量与成对水尺读数。[Mercer Creek 涵洞算例](https://pubs.usgs.gov/wri/1998/4166/report.pdf) 提供 30 英寸圆管、两端涵底、流速仪实测流量和进出口洪痕。
+
+在已配置 HEC-RAS 的隔离副本中运行以下命令，替换原件路径。每次冻结使用新目录。程序先核对原件指纹、封存输入和门槛，再生成五套原生结果，最后读取核验点。下表偏差为计算减实测，单位 ft。
+
+```powershell
+python examples/field_checks/event_replay.py freeze status/event_trial EastForkSurvey.pdf EastForkEvents.pdf Mercer.pdf
+python examples/field_checks/event_replay.py predict status/event_trial
+python examples/field_checks/event_replay.py score status/event_trial
+```
+
+| 事件 | 实测对比 | 待补资料与适用范围 |
+| --- | --- | --- |
+| East Fork，1980-06-12，30.6 m³/s | 采用当天实测河床，固定 n = 0.035。RS 301、421 偏差分别为 −0.010、+0.162。四条实测断面均有湿端。该事件曾用于早期诊断。 | 补测实际漫滩范围、综合垂直精度，核对流量与水位时刻。 |
+| East Fork，1980-06-20 傍晚，24.5 m³/s | 同一河床与糙率预测预留的后续涨水。两内点偏差为 −0.048、−0.012。RS 301、421 仍有湿端。4 → 7 → 13 条断面的两级最大水位差为 0.0254、0.0049。 | 测点 0.30 ft 和数值 0.10 ft 均为诊断门槛。新增断面来自插值。Q100、其他事件及漫滩分流均须单独验证。 |
+| Mercer Creek，21.5 cfs | 输入尾水 8.14 ft。两种斜切入口假设均得到涵前 8.723 ft，对照实测洪痕 8.65 ft，偏差 +0.073，小于 0.15 ft 诊断门槛。 | 进出流断面、路面及综合精度待核实。假设路面 12 ft、下游断面形状借自上游，仅供诊断。道路是否漫顶、道路流量与分流平衡均待验证。原文 8.68 ft 是另一个程序 CAP 的计算值。 |
+
+在已具备四个端值试算的 Pagosa 修订版隔离副本上，运行 `python scripts/missing_boundary_handoff.py 项目ID status/single_boundary`。验收程序调整一个边界端值，核验三个沿用的原生结果，只补算缺项，验证双语诊断交接。工程采用建议仍为等待现场资料。
+
+## 前期实测对比
+
 两个历史场地各检验一个水力量。河段使用原生 HEC-RAS 水面线。圆涵用现场实测核对非满流管段水深，涵前水位和道路越流另行评价。
 
 | 原件 | 预测输入 | 独立核验 |

@@ -171,9 +171,11 @@ function purposeAction(parent,row){
  }
  const labels={atlas:['Inspect computed section','查看计算断面'],revision:['Revise inputs and conditions','修订输入和用途条件'],native:['Check this run’s native output','核对此次原生输出'],observations:['Check observed event','检查实测事件'],comparison:['Compare editions','比较两版'], 'field-feedback':['Request surveyed channel geometry','索取河槽测量资料']};
  Object.assign(labels,{qa:['Review hydraulic checks','查看水力检查'],coverage:['Review section coverage','复核断面覆盖'],delivery:['Inspect delivery evidence','检查交付证据'],sensitivity:['Review sensitivity','复核敏感性']});
+ Object.assign(labels,{'rescore-stages':['Compare reserved stages','核验预留水位'],'quantity-return':['Compare the field record','核验现场原件']});
  let target=tool==='invert-request'?'native':tool;
  if(target==='comparison'&&!current.comparison)target=current.native_review?'native':'revision';
  if(target==='field-feedback'&&current.native_review)target='native';
+ if(['rescore-stages','quantity-return'].includes(target)&&current.native_review)target='native';
  const stations=a.stations||[];
  const station=target==='atlas'&&stations.length?field(parent,'qa-wet-'+(++stationControlSequence),'Wet cross section','过水端点断面',String(stations[0]),'select',stations.map(s=>[String(s),'RS '+s,'RS '+s])):null;
  parent.append(button(...(labels[target]||labels.revision),()=>{

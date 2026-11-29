@@ -135,6 +135,7 @@ def collect(summary_path, comparisons=()):
         from .report_studies import collect as collect_studies
         studies, study_sources = collect_studies(summary_path, s)
         sources += study_sources
+    if h.get('model_type')=='river' or s['configuration'].get('production_scope',{}).get('delivery_quantity') or s['configuration'].get('production_scope',{}).get('validation_plan'):
         from .river_review_report import collect as collect_river_checks
         river_checks,check_sources=collect_river_checks(summary_path,s)
         sources+=check_sources
@@ -160,7 +161,7 @@ def collect(summary_path, comparisons=()):
         from .validation_plan import usable
         river_checks['confidence']=assess(s,rows,reviewed_events,diagnostics,studies,revision)
         if 'events' in river_checks:river_checks['events']=usable(river_checks['events'],s['configuration'].get('production_scope',{}))
-    purpose_decision=evaluate(s,reviewed_events,revision,studies)
+    purpose_decision=evaluate(s,reviewed_events,revision,studies,river_checks.get('quantity_check'))
     from .review_decisions import site_steps
     steps=site_steps(s['configuration'].get('production_scope') or {},reviewed_events,studies) if h.get('model_type')=='river' else []
     from .edition_brief import build as edition_brief

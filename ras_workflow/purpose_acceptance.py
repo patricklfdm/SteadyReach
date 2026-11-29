@@ -35,7 +35,7 @@ def criteria(raw):
     return result
 
 
-def evaluate(summary, events=(), comparison=None, studies=()):
+def evaluate(summary, events=(), comparison=None, studies=(), quantity_check=None):
     scope = summary.get('configuration',{}).get('production_scope') or {}
     from .validation_plan import score,usable,STATES
     planned=score(summary,events)
@@ -47,7 +47,8 @@ def evaluate(summary, events=(), comparison=None, studies=()):
     from .use_limits import comparison_coverage, control_changes, boundary_limits, boundary_rows
     hyd = summary.get('hydraulics') or {}
     inventory = None
-    if studies and scope.get('delivery_template') == 'between_bridges_v1' and purpose == 'review':
+    if studies and (scope.get('delivery_quantity')=='river_stage' or
+                    scope.get('delivery_template') == 'between_bridges_v1' and purpose == 'review'):
         from .qa import verified_profiles
         try:
             inventory = verified_profiles(hyd)
@@ -250,6 +251,20 @@ def evaluate(summary, events=(), comparison=None, studies=()):
             prefix+STATES[state][0],prefix+STATES[state][1],[result['rs']])
         if finite(result.get('residual_ft')):
             rows[-1]['field_check']=dict(rs=result['rs'],profile=result['profile'],residual_ft=result['residual_ft'],limit_ft=result['tolerance_ft'])
+    target=scope.get('delivery_quantity')
+    quantity_rows=[]
+    if target:
+        from .delivery_quantity import assessment
+        for p in hyd.get('profiles',[]):
+            if p.get('profile_id') not in computed:continue
+            quantity=assessment(target,summary,p,planned,limits,studies,quantity_check)
+            quantity_rows.append(quantity)
+            if target in ('river_stage','headwater'):
+                tool='rescore-stages' if any(r['role']=='holdout' and r['profile']==p['profile_id'] for r in planned) else 'revision'
+            else:
+                tool='quantity-return' if scope.get('quantity_protocol',{}).get('profile')==p['profile_id'] else 'revision'
+            profile=p['profile_id']
+            add(quantity['state'],quantity['en'],quantity['zh'])
     state = ('REVISE' if any(r['state']=='exceeded' for r in rows) else
              'NEED_EVIDENCE' if any(r['state']=='missing' for r in rows) else 'CONDITIONS_MET')
     labels = {'REVISE':('Revise before intended-use delivery','修订后再按约定用途交付'),
@@ -259,7 +274,7 @@ def evaluate(summary, events=(), comparison=None, studies=()):
     localized=any(r.get('stations') or r.get('excluded') or r.get('control_stations') for r in use_rows)
     from .evidence_extent import build
     evidence=build(summary,dict(purpose=purpose,criteria=rules),planned)
-    return dict(state=state,purpose=purpose,criteria=rules,rows=rows,use_limits=use_rows,evidence_extent=evidence,
+    return dict(state=state,purpose=purpose,criteria=rules,rows=rows,use_limits=use_rows,evidence_extent=evidence+quantity_rows,
                 en=labels[state][0]+' · '+allowed[0]+(' · See the station-specific limits.' if localized else ''),
                 zh=labels[state][1]+' · '+allowed[1]+(' · 请按断面适用范围引用。' if localized else ''),
                 note_en='Apply the hydraulic QA limitations and verify the matching packages before release. Open items may be shared for diagnostic review.',

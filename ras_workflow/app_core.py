@@ -96,6 +96,8 @@ def create(body):
     lat=number(body.get('latitude'),'Latitude',-90,90);lon=number(body.get('longitude'),'Longitude',-180,180)
     if (lat is None)!=(lon is None) or route=='coordinates' and lat is None:raise ValueError('Supply latitude and longitude / 请填写经纬度')
     model_type=body.get('model_type','culvert')
+    from .delivery_quantity import validate as validate_quantity
+    validate_quantity(project_scope.get('delivery_quantity'),model_type)
     if model_type not in ('culvert','river'):raise ValueError('Choose river or culvert analysis')
     if project_scope.get('delivery_template'):
         from .delivery_templates import validate
@@ -181,6 +183,8 @@ def update(key,body):
             raise ValueError('Change the scope on an editable revision / 请在可编辑修订版修改用途')
         from .validation_plan import scope_update
         intent = scope(body['production_scope'])
+        from .delivery_quantity import validate as validate_quantity
+        validate_quantity(intent.get('delivery_quantity'),m['model_type'])
         if intent.get('delivery_template'):
             from .delivery_templates import validate
             validate(intent['delivery_template'], m['model_type'])

@@ -107,9 +107,9 @@ def build(folder,c,s,g,*,survey_stationing_only=False):
     river_only=is_river(g)
     xs=g['cross_sections'];struct=g.get('structure',{});road=struct.get('road',{})
     from .section_hydraulics import manning,ineffective,cards,road_profiles,manning_cards
+    issues=boundary_errors(g,len(s['profiles']))
+    if issues:raise ValueError('; '.join(issues))
     if river_only:
-        issues=boundary_errors(g,len(s['profiles']))
-        if issues:raise ValueError('; '.join(issues))
         roads={};road_min=None;expected_groups=[];ui=None
     else:
         roads=road_profiles(road);road_min=min(v[1] for rows in roads.values() for v in rows)
@@ -166,11 +166,7 @@ def build(folder,c,s,g,*,survey_stationing_only=False):
     flow+='\n'.join(''.join(vals[i:i+10]) for i in range(0,len(vals),10))+'\n'
     for i in range(len(pp)):
         flow+=f"Boundary for River Rch & Prof#={river},{reachname}, {i+1}\n"
-        if river_only:
-            flow+=boundary_cards(g,i)
-            continue
-        flow+=('Up Type= 0\n' if regime=='subcritical' else f"Up Type= 3\nUp Slope={g['boundary_slopes']['upstream']:.8f}\n")
-        flow+=f"Dn Type= 3\nDn Slope={g['boundary_slopes']['downstream']:.8f}\n"
+        flow+=boundary_cards(g,i)
     (folder/'Model.f01').write_text(flow,encoding='ascii')
     expected=dict(model_type=g.get('model_type','culvert'),groups=expected_groups,
         xs_count=len(xs),xs_stations=[f"{r['rs']:.2f}" for r in xs],channel_n=s['channel_n'],overbank_n=s['overbank_n'],culvert_n=s.get('culvert_n'),

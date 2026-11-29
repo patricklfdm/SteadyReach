@@ -106,6 +106,12 @@ function renderFinalReview(){
  if(current.tracked_issue){const t=current.tracked_issue;screen.append(el('p',tr('Reason for this revision','本次修订跟进的问题')+' · '+t.run+' · '+tr(t.issue.en,t.issue.zh)));}
  const scope=review.inputs?.production_scope||{}, c=scope.criteria;
  const conditions=details(screen,'Delivery conditions for this run','本次运算的交付条件',false);
+ if(scope.delivery_quantity){
+  const names={river_stage:['High-flow reach stages','高流量河段水位'],overbank_split:['Overbank flow split','漫滩分流'],headwater:['Approach water level','涵前水位'],overtopping:['Road overtopping occurrence','道路是否漫顶'],road_flow:['Road discharge','道路越流量']};
+  conditions.append(el('strong',tr(...names[scope.delivery_quantity])));
+  const q=scope.quantity_protocol;
+  if(q)conditions.append(el('p',[q.event,q.date,q.profile,'RS '+q.rs,q.side,q.tolerance_cfs&&q.tolerance_cfs+' cfs',q.basis].filter(Boolean).join(' · ')));
+ }
  conditions.append(el('p',c?tr('These conditions are tied to this edition.','以下条件随本版输入冻结。'):tr('Conditions have not been agreed. Set them in project preparation to assess delivery.','尚未约定条件，可返回项目准备页面设置。')));
  if(scope.delivery_template&&deliveryTemplates[scope.delivery_template]){
   const spec=deliveryTemplates[scope.delivery_template];conditions.append(el('strong',tr(...spec.title)),el('p',tr(...spec[scope.purpose])));
@@ -242,6 +248,28 @@ function scopeFields(parent,scope,atHome=false){
   ['unknown','Check against the site materials','根据场地资料核查'],['single','One main flow path','单一主过流路径'],
   ['parallel','Separate branches or strong lateral exchange must be modeled','需模拟独立支汊或显著横向交换'],
   ['bridge','A bridge inside the reach must be modeled','需模拟河段内部桥梁'],['unsteady','Flood-wave timing or storage is essential','需模拟洪峰传播时间或蓄泄过程']]);
+ const quantityOptions=!atHome&&current.model_type==='river'?
+  [['river_stage','High-flow reach stages','高流量河段水位'],['overbank_split','Overbank flow split','漫滩分流']]:
+  [['headwater','Approach water level','涵前水位'],['overtopping','Road overtopping occurrence','道路是否漫顶'],['road_flow','Road discharge','道路越流量']];
+ const quantity=atHome?null:field(box,'delivery-quantity','Result to verify in the field','需要现场核验的交付量',
+  scope.delivery_quantity||'','select',[['','Use existing project conditions','沿用项目用途条件'],...quantityOptions]);
+ const quantityHint=el('p');box.append(quantityHint);
+ function quantityHelp(){
+  const tips={river_stage:['Reserve two interior stages, floodplain limits and the event bed survey.','预留两处内部水位、漫滩边界及与事件相符的河床测量。'],overbank_split:['Request simultaneous branch and total flow at the section.','索取同断面、同时刻的独立分股与总流量。'],headwater:['Keep the approach stage independent of measured tailwater. Tie both to the surveyed crossing.','将进出流断面、涵底和路面联测。用尾水作边界，涵前水位留作独立验证。'],overtopping:['Request a timed wet or dry observation at the low road crest.','索取事件时路面低点过水或未过水的记录和路面联测。'],road_flow:['Request an independent road discharge, event total and measurement accuracy.','索取独立道路流量、事件总流量和测量精度。']};
+  quantityHint.textContent=tips[quantity?.value]?tr(...tips[quantity.value]):'';
+ }
+ const qProtocol=details(box,'Register a discharge or road observation','登记分流或道路观测',!!scope.quantity_protocol);
+ const previous=scope.quantity_protocol||{}, qFields={};
+ for(const [k,en,zh,type] of [['event','Event ID','事件 ID','text'],['date','Date','事件日期','date'],['profile','Modeled profile ID','计算工况 ID','text'],['rs','Crossing or section RS','涵洞或断面 RS','text'],['basis','Basis for this comparison','对比依据','text'],['tolerance_cfs','Absolute discharge tolerance (cfs)','流量误差门槛（cfs）','number']]){
+  qFields[k]=field(qProtocol,'qcheck-'+k,en,zh,previous[k]??'',type);
+ }
+ qFields.side=field(qProtocol,'qcheck-side','Measured overbank','实测漫滩侧',previous.side||'left','select',[['left','Left','左侧'],['right','Right','右侧']]);
+ function showQuantity(){
+  quantityHelp();
+  const k=quantity?.value;qProtocol.parentElement.hidden=!['overbank_split','road_flow','overtopping'].includes(k);
+  qFields.side.parentElement.hidden=k!=='overbank_split';qFields.tolerance_cfs.parentElement.hidden=k==='overtopping';
+ }
+ showQuantity();quantity?.addEventListener('change',showQuantity);
  const hint=el('p');box.append(hint);
  function update(){
   hint.textContent=['parallel','unsteady','bridge'].includes(paths.value)
@@ -333,6 +361,13 @@ function scopeFields(parent,scope,atHome=false){
  refreshTemplate();
  function value(){
   const base={purpose:purpose.value,flow_paths:paths.value};const rows=eventRows();if(rows.length)base.validation_plan=rows;
+  if(quantity?.value)base.delivery_quantity=quantity.value;
+  if(!qProtocol.parentElement.hidden&&['event','profile','date','rs','basis','tolerance_cfs'].some(k=>qFields[k].value.trim())){
+   const spec={};for(const k of ['event','profile','date','rs','basis'])spec[k]=qFields[k].value.trim();
+   if(quantity.value==='overbank_split')spec.side=qFields.side.value;
+   if(quantity.value!=='overtopping')spec.tolerance_cfs=Number(qFields.tolerance_cfs.value);
+   base.quantity_protocol=spec;
+  }
   if(scope.event_hydrograph)base.event_hydrograph=scope.event_hydrograph;
   if(agreement.value==='no')return base;
   if(agreement.value==='template'){

@@ -17,6 +17,12 @@ def scope(data):
         raise ValueError('Choose a listed project purpose and flow path / 请选择列表中的用途和过流条件')
     from .purpose_acceptance import criteria
     result = {'purpose': purpose, 'flow_paths': paths}
+    from .delivery_quantity import validate as validate_quantity
+    if data.get('delivery_quantity') is not None:
+        result['delivery_quantity'] = validate_quantity(data['delivery_quantity'])
+    if data.get('quantity_protocol') is not None:
+        from .quantity_return import requirement
+        result['quantity_protocol']=requirement(data['quantity_protocol'],result.get('delivery_quantity'))
     if 'delivery_template' in data:
         from .delivery_templates import validate
         result['delivery_template'] = validate(data['delivery_template'])
@@ -58,6 +64,11 @@ def assess(model, config, geometry, answers, acquisition=None, native=None, reac
         'Inspect imagery for bypass channels, controlling bridges and lateral exchange.',
         '用航片核对旁路、控制性桥梁和横向交换。', mapped_junctions=mapped, **intent)
     profiles = (native or {}).get('profiles') or scenario.get('profiles', [])
+    if intent.get('delivery_quantity'):
+        from .delivery_quantity import REQUIREMENTS
+        kind,en,zh,need_en,need_zh=REQUIREMENTS[intent['delivery_quantity']]
+        add('delivery_quantity','review' if kind==model.get('model_type') else 'outside',
+            en+'. '+need_en,zh+'。'+need_zh)
     has_flow = bool(profiles) and all(finite(p.get('flow_cfs')) and p['flow_cfs'] > 0 for p in profiles)
     add('flow', 'review' if has_flow else 'missing',
         'Check the event, reach and discharge against its cited hydrology table or gage record.',
@@ -100,7 +111,7 @@ def assess(model, config, geometry, answers, acquisition=None, native=None, reac
     required = ['downstream'] if geometry.get('flow_regime') == 'subcritical' else ['upstream','downstream']
     if native:
         complete = bool(boundaries)
-    elif river:
+    elif river or geometry.get('boundaries'):
         complete = not boundary_errors(geometry, len(profiles))
     else:
         complete = all(finite(slopes.get(side)) and slopes[side] > 0 for side in required)

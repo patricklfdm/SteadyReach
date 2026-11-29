@@ -23,11 +23,11 @@ def controls(config, geometry, scenario_id):
                          ('downstream', 'Downstream normal-depth slope', '下游正常水深坡降')]:
         if side == 'upstream' and geometry.get('flow_regime') == 'subcritical':
             continue
-        if is_river(geometry) and geometry.get('boundaries', {}).get(side, {}).get('type') != 'normal_depth':
+        if geometry.get('boundaries', {}).get(side, {}).get('type') == 'known_stage' or (is_river(geometry) and geometry.get('boundaries', {}).get(side, {}).get('type') != 'normal_depth'):
             continue
         add('boundary_slopes.'+side, 'g.boundary_slopes.'+side,
             geometry.get('boundary_slopes', {}).get(side), en, zh, 'ft/ft')
-    if is_river(geometry) and geometry.get('boundaries', {}).get('downstream', {}).get('type') == 'known_stage':
+    if geometry.get('boundaries', {}).get('downstream', {}).get('type') == 'known_stage':
         for i, value in enumerate(geometry['boundaries']['downstream']['stages_ft']):
             add(f'boundaries.downstream.stages_ft.{i}', f'g.boundaries.downstream.stages_ft.{i}', value,
                 scenario['profiles'][i]['id']+' downstream WSE', scenario['profiles'][i]['id']+' 下游水位', 'ft')

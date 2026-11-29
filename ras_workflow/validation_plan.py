@@ -39,7 +39,7 @@ def scope_update(old,new):
     retired.update(r['date'] for r in new.get('validation_plan',[]) if r['role']=='calibration')
     if any(r['role']=='holdout' and r['date'] in retired for r in new.get('validation_plan',[])):
         raise ValueError('This event date was used for calibration. Reserve a different independent event / 该日期的事件已用于率定，需另选独立事件')
-    if old.get('validation_protocol_active') or old.get('validation_plan') or new.get('validation_plan'):
+    if old.get('validation_protocol_active') or old.get('validation_plan') or new.get('validation_plan') or old.get('quantity_protocol') or new.get('quantity_protocol'):
         new=dict(new,validation_protocol_active=True)
     if retired:new=dict(new,calibration_dates=sorted(retired))
     return new
@@ -118,15 +118,21 @@ def revision_roles(model,config,geometry):
     parent=read(ROOT/origin['path']);old,geom,_=bound_inputs(parent)
     evidence,_=collect(ROOT/origin['path'],parent)
     exposed={r['date'] for r in evidence.get('events',[]) if r.get('role') in ('holdout','calibration') and r.get('observed_ft') is not None}
+    if evidence.get('quantity_check'):
+        exposed.add(evidence['quantity_check']['date'])
     if not exposed:return scope
     def hydraulics(c,g):
-        scenarios=[{k:v for k,v in s.items() if k in ('id','channel_n','overbank_n','flow_regime')} |
+        scenarios=[{k:v for k,v in s.items() if k in ('id','channel_n','overbank_n','culvert_n','flow_regime')} |
                    {'profiles':[(p['id'],p['flow_cfs']) for p in s.get('profiles',[])]} for s in c.get('scenarios',[])]
         return scenarios,{k:v for k,v in g.items() if k in ('boundaries','boundary_slopes','cross_sections','structure','flowlines','flow_regime','vertical_datum','horizontal_crs')}
     old_plan=old.get('production_scope',{}).get('validation_plan',[])
     adjusted=hydraulics(old,geom)!=hydraulics(config,geometry)
     dates={r['date'] for r in plan if r['role']=='holdout' and r['date'] in exposed and (adjusted or r not in old_plan)}
     dates.update(r['date'] for r in old_plan if r['role']=='holdout' and r['date'] in exposed and (adjusted or r not in plan))
+    old_q=old.get('production_scope',{}).get('quantity_protocol')
+    new_q=scope.get('quantity_protocol')
+    if adjusted or old_q!=new_q or old.get('production_scope',{}).get('delivery_quantity')!=scope.get('delivery_quantity'):
+        dates.update(q['date'] for q in (old_q,new_q) if q and q['date'] in exposed)
     if not dates:return scope
     updated=[dict(r,role='calibration') if r['date'] in dates and r['role']=='holdout' else r for r in plan]
     return scope_update(dict(scope,calibration_dates=sorted(set(scope.get('calibration_dates',[]))|dates)),dict(scope,validation_plan=updated))

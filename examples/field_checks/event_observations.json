@@ -1,0 +1,30 @@
+{
+  "source": "OFR 82-359 tables 49–50, printed pp. 102, 104, 110; times local to source. Banks in metres above reference 2150 m NGVD.",
+  "events": {
+    "JUN12": {
+      "301": [
+        6.98,
+        6.96
+      ],
+      "421": [
+        7.05,
+        6.99
+      ]
+    },
+    "JUN20PM": {
+      "301": [
+        6.77,
+        6.74
+      ],
+      "421": [
+        6.89,
+        6.84
+      ]
+    }
+  },
+  "mercer": {
+    "approach_ft": 8.65,
+    "published_cap_approach_ft": 8.68,
+    "source": "WRIR 98-4166 pp.32 and 36; 8.25 ft is CAP inlet, not the location of the observed high-water mark."
+  }
+}

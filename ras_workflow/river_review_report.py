@@ -91,5 +91,13 @@ def collect(summary_path, summary):
                 sources.extend([saved['hdf'],saved['native_file'],native['hydraulics']['raw_controller']])
                 frames.append(dict(id=key,metrics=actual['metrics']))
             data['warning_review']=dict(frames=frames,lowest=result['lowest_count'],recommended=result['recommended'])
+    if model.get('scored_stage_returns'):
+        from .stage_return import merge
+        data['events'],extra=merge(summary,ref,data.get('events',[]),model['scored_stage_returns'])
+        sources.extend(extra)
+    if model.get('verified_quantity_return'):
+        from .quantity_return import load as load_quantity
+        data['quantity_check'],extra=load_quantity(model,ref,summary)
+        sources.extend(extra)
     if sources and not intact(sources):raise ValueError('River review source is incomplete or has changed')
     return data,list({x['path']:x for x in sources}.values())

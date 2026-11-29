@@ -126,7 +126,13 @@ def fields(c, g, scenario):
     if is_river(g):
         add_fields(add,g)
     else:
+        add('g.boundaries.downstream.type','Tailwater boundary','出口尾水边界','choice',
+            options=['normal_depth','known_stage'],required=False)
+        result[-1]['value']=(g.get('boundaries') or {}).get('downstream',{}).get('type','normal_depth')
         for side,cn in [('upstream','上游'),('downstream','下游')]:
+            if side=='downstream' and (g.get('boundaries') or {}).get(side,{}).get('type')=='known_stage':
+                add('g.boundaries.downstream.stages_ft','Tailwater elevations in profile order','各工况同基准尾水高程','array','ft')
+                continue
             add('g.boundary_slopes.'+side,side.title()+' normal-depth slope',cn+' 正常水深边界坡降',unit='ft/ft',
                 required=side=='downstream' or g.get('flow_regime','mixed')!='subcritical',
                 help_en='Use the representative remote reach; do not substitute culvert slope.',help_cn='依据远端代表性河段，不能用涵底坡度直接代替。')
@@ -154,7 +160,7 @@ def fields(c, g, scenario):
                     help_cn='各孔尺寸或涵底不同时应分组。埋藏几何不能当作地表 DEM 实测值。')
             for name,en,cn in [('entrance_loss','entrance loss coefficient','入口损失系数'),('exit_loss','exit loss coefficient','出口损失系数')]: add(pre+name,title+en,zh+cn)
             for name,en,cn in [('bottom_type','floor form/material','底板形式/材质'),('inlet_description','entrance construction','入口构造')]:add(pre+name,title+en,zh+cn,'text')
-            add(pre+'chart_scale',title+'validated inlet chart/scale',zh+'已适配入口图号/尺度','array',help_en='Box: [8,1], [8,2], [10,2]; circular: [1,1]. Select only from applicable inlet evidence.',help_cn='箱涵支持 [8,1]、[8,2]、[10,2]；圆管支持 [1,1]。应依据入口构造选择，不是建议默认值。')
+            add(pre+'chart_scale',title+'validated inlet chart/scale',zh+'已适配入口图号/尺度','array',help_en='Box [8,1], [8,2], [10,2]. Concrete pipe [1,1] square edge, [3,1] small bevel, [3,2] large bevel. Verify the inlet dimensions.',help_cn='箱涵支持 [8,1]、[8,2]、[10,2]。混凝土圆管支持直角 [1,1]、小倒角 [3,1]、大倒角 [3,2]。请核对入口尺寸。')
             add(pre+'centers_ft',title+'inlet/outlet center pairs',zh+'各孔进口/出口横向中心位置','matrix','ft',help_en='One inlet,outlet pair per barrel.',help_cn='每孔一行：进口中心站距,出口中心站距。')
             filled=finite(b.get('depth_blocked_ft')) and b['depth_blocked_ft']>0
             add(pre+'mann_top',title+'group roughness override',zh+'本组糙率覆盖值',unit='Manning n',required=False,help_en='Leave absent to use the reviewed scenario culvert roughness.',help_cn='未设置时沿用已审核的工况涵洞糙率。')

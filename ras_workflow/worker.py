@@ -90,7 +90,7 @@ def verify_native(hdf, expected, profiles):
                     if not np.isclose(row[field],v,rtol=0,atol=.002):raise ValueError('Bank station mismatch')
         w=h[BASE+'/Cross Sections/Water Surface'][:]
         if not np.isfinite(w).all() or (np.abs(w)>1e30).any():raise ValueError('Invalid WSE output')
-        if is_river(expected) and (expected.get('boundaries') or {}).get('downstream',{}).get('type')=='known_stage':
+        if (expected.get('boundaries') or {}).get('downstream',{}).get('type')=='known_stage':
             wanted=expected['boundaries']['downstream']['stages_ft']
             path=BASE+'/Cross Sections/Additional Variables/Critical Water Surface'
             critical=h[path][:,-1].astype(float).tolist() if path in h else None

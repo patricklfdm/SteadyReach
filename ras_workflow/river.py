@@ -21,11 +21,17 @@ def check_known_stages(profiles, station, requested, actual, critical=None):
     if failures:raise ValueError('Known downstream water level readback mismatch: '+' | '.join(failures))
 
 
+def boundary_config(g):
+    if is_river(g):
+        return g.get('boundaries',{})
+    return {'upstream':{'type':'normal_depth'},'downstream':{'type':'normal_depth'},**(g.get('boundaries') or {})}
+
+
 def boundary_errors(g, profile_count=None):
     errors = []
     sides = ['downstream'] if g.get('flow_regime') == 'subcritical' else ['upstream', 'downstream']
     for side in sides:
-        b = g.get('boundaries', {}).get(side, {})
+        b = boundary_config(g).get(side, {})
         kind = b.get('type')
         if kind == 'normal_depth':
             if not finite(g.get('boundary_slopes', {}).get(side)) or g['boundary_slopes'][side] <= 0:
@@ -46,7 +52,7 @@ def boundary_cards(g, index):
     for side, prefix in [('upstream', 'Up'), ('downstream', 'Dn')]:
         if side == 'upstream' and g.get('flow_regime') == 'subcritical':
             text += 'Up Type= 0\n'
-        elif g['boundaries'][side]['type'] == 'known_stage':
+        elif boundary_config(g)[side]['type'] == 'known_stage':
             text += f"Dn Type= 1\nDn Known WS={g['boundaries'][side]['stages_ft'][index]:.6f}\n"
         else:
             text += f"{prefix} Type= 3\n{prefix} Slope={g['boundary_slopes'][side]:.8f}\n"

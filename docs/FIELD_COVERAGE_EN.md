@@ -1,5 +1,11 @@
 # Reading field coverage
 
+On the editable parameter page open **Intended use and flow paths** and select **Result to verify in the field**. Choose river stages, overbank discharge, culvert approach stage, road overtopping occurrence or road discharge. Each choice identifies its own field records. Register the event, profile, location and criteria before running. For a branch discharge register the bank looking downstream and an absolute tolerance in cfs. The results, reports and recipient handoff retain the selected quantity and its limits.
+
+When interior water levels arrive later, open **Rescore reserved stages on this run** in the result tools. Use its CSV header, supply the location, event flow, date, datum, units, source and available vertical uncertainty. The calculation keeps its run ID. A different reading or a correction to previously known accuracy requires a separate revision. Return a registered branch or road observation via **Compare a reserved field quantity**, with the original field record. Unknown native road flow stays unknown. A revised boundary, bed survey or opening requires input review and a new calculation.
+
+For an existing computed revision, preview the boundary checks and review the count of matching and missing trials. Confirm once. After an interruption, resume and check the counts again. When waiting for a field boundary is recommended, a working edition may be handed off for internal diagnosis. Its start page and both packages carry that limitation.
+
 The first action on the results page identifies when to stop tuning, obtain a field record or run a missing trial. A returned boundary or surveyed geometry can change an input; confirm it on a separate revision. An independent interior water level can be compared against the existing native run. Keep the frozen score when changing a model after seeing the observations. The same action accompanies the edition in reports and on handoff.
 
 The East Fork high-flow event and the historical Morrison Gulch circular pipe include measured values, frozen comparison criteria, native river readback, residuals and remaining survey needs. [Reproduce the two independent field checks](../examples/field_checks/README.md)
