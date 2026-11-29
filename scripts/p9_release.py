@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from unittest.mock import patch
 from zipfile import ZipFile
 import sys
 
@@ -24,6 +25,38 @@ def candidate_sources(release,manifest):
     with ZipFile(release/'SteadyReach.zip') as archive:
         if not all((ROOT/p.filename).is_file() for p in archive.infolist() if not p.is_dir()):
             raise ValueError('Release software member missing from this checkout')
+
+
+def upgrade_probe(previous,dest,control,backup,release,key,python,spec):
+    """Run on a disposable candidate and preserve a change made after activation."""
+    from ras_workflow.local_backup import restore
+    args=(previous,dest,control,backup,release,key,python,*(Path(spec[n]).resolve(strict=True) for n in ('qgis','converter','runtime')))
+    switch=deployment.rollout(*args)
+    need(deployment.rollout(*args)==switch,'A repeated rollout changed the active edition')
+    token=switch['migration'];change=read(control/'migrations'/(token+'.json'))
+    project=next(k for k,v in change['projects'].items() if v.get('package_run'))
+    model=dest/'projects'/project/'app.json'
+    record=read(model);record['title']+=' (isolated upgrade check)'
+    save(model,record)
+    with patch.object(deployment,'snapshot_locked',side_effect=OSError('Injected low space')):
+        try:deployment.select(control,token,True)
+        except OSError as exc:need('Injected low space' in str(exc),'Unexpected rollback error')
+        else:raise ValueError('Rollback succeeded without preserving changed work')
+    need(read(control/'ACTIVE.json')['path']==str(dest),'Failed preservation changed the active version')
+    undo=deployment.select(control,token,True)
+    saved=undo['preserved_work']
+    need(sha(Path(saved['archive']))==saved['sha256'],'Changed rollback backup')
+    with tempfile.TemporaryDirectory(dir=backup.parent) as tmp:
+        restored=Path(tmp)/'recovered'
+        restore(Path(saved['archive']),restored)
+        need(read(restored/'projects'/project/'app.json')==record,'Post-upgrade edit lost')
+    info=deployment.support(control,token)
+    need(info['active']=='source' and info['matches_registered_projects'] and info['backup_matches'],'Old edition or native result changed')
+    component=software_release.component(release,key,'rasterio')
+    need(len(component['matches'])==1,'Missing installed wheel in signed SBOM')
+    return dict(source=change['source_version']['code'],files=change['files'],projects=change['projects'],
+                switched=switch,rolled_back=undo,backup_hash=change['archive_sha256'],restored_candidate_edit=True,
+                blocked_switch_on_low_space=True,support=info,dependency_review=component)
 
 
 def run(gate,specification):
@@ -51,17 +84,8 @@ def run(gate,specification):
         for ix,previous in enumerate(earlier,1):
             dest=out/('installed_'+str(ix));control=out/('control_'+str(ix));backup=out/('backup_'+str(ix)+'.zip')
             started=time.monotonic()
-            software_release.install(release,key,dest,python)
-            bind=[str(dest/'.venv/Scripts/python.exe'),'-B',str(dest/'scripts/bind_release_tools.py'),'--installation',str(dest)]
-            for n in ('qgis','converter','runtime'):bind.extend(['--'+n,str(Path(spec[n]).resolve(strict=True))])
-            subprocess.run(bind,cwd=dest,check=True,capture_output=True)
-            change=deployment.prepare(previous,dest,control,backup,release,key)
-            need(any(v.get('package_run') for v in change['projects'].values()),'No historic native result and package')
-            switch=deployment.select(control,change['token'])
-            undo=deployment.select(control,change['token'],True)
-            need(read(control/'ACTIVE.json')['path']==str(previous),'Old installation did not become active')
-            result['migrations'].append(dict(source=change['source_version']['code'],files=change['files'],projects=change['projects'],
-                switched=switch,rolled_back=undo,backup_hash=change['archive_sha256'],elapsed_seconds=round(time.monotonic()-started,3)))
+            probe=upgrade_probe(previous,dest,control,backup,release,key,python,spec)
+            result['migrations'].append(dict(probe,elapsed_seconds=round(time.monotonic()-started,3)))
             save(receipt,result)
         base=read(gate/'p4/release.json')['baseline']
         project=page_action(base,'river-revision')

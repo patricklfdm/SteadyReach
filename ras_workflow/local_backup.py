@@ -40,32 +40,37 @@ def checkout_id(root):
 
 
 def snapshot(root,dest):
+    root=Path(root).resolve(strict=True)
+    with ExitStack() as owned:
+        for name in ('server','launch','execution'):
+            owned.enter_context(lock(root/'status/app'/(name+'.lock')))
+        return snapshot_locked(root,dest)
+
+
+def snapshot_locked(root,dest):
+    """The caller owns the server, launch and execution locks on this checkout."""
     root=Path(root).resolve(strict=True);dest=Path(dest).resolve()
     if dest.exists() or dest.is_relative_to(root):raise ValueError('Select a new archive outside the checkout')
     dest.parent.mkdir(parents=True,exist_ok=True)
-    with ExitStack() as owned:
-        # The normal desktop server and background execution hold these same
-        # kernel locks. Closing a browser tab alone does not stop the server.
-        for name in ('server','launch','execution'):owned.enter_context(lock(root/'status/app'/(name+'.lock')))
-        files=data_files(root);total=sum(p.stat().st_size for p in files.values())
-        overhead=sum(2048+8*len(k.encode('utf8')) for k in files)
-        if shutil.disk_usage(dest.parent).free < total+overhead:
-            raise OSError('Insufficient free space for the uncompressed project snapshot')
-        fd,tmp=tempfile.mkstemp(dir=dest.parent,suffix='.partial');os.close(fd)
-        tmp=Path(tmp)
-        try:
-            with ZipFile(tmp,'w',compression=ZIP_STORED,allowZip64=True) as archive:
-                hashes={}
-                for k,p in sorted(files.items()):
-                    archive.write(p,k);hashes[k]=sha(p)
-                record=dict(schema='steadyreach_local_backup_1',created=utc(),checkout=checkout_id(root),files=hashes)
-                archive.writestr('BACKUP.json',json.dumps(record,ensure_ascii=False).encode('utf8'))
-            verify_archive(tmp)
-            if set(data_files(root))!=set(files) or any(sha(p)!=hashes[k] for k,p in files.items()):
-                raise ValueError('Workspace changed during backup; close native editors and retry')
-            # Windows rename refuses an existing destination.
-            tmp.rename(dest)
-        finally:tmp.unlink(missing_ok=True)
+    files=data_files(root);total=sum(p.stat().st_size for p in files.values())
+    overhead=sum(2048+8*len(k.encode('utf8')) for k in files)
+    if shutil.disk_usage(dest.parent).free < total+overhead:
+        raise OSError('Insufficient free space for the uncompressed project snapshot')
+    fd,tmp=tempfile.mkstemp(dir=dest.parent,suffix='.partial');os.close(fd)
+    tmp=Path(tmp)
+    try:
+        with ZipFile(tmp,'w',compression=ZIP_STORED,allowZip64=True) as archive:
+            hashes={}
+            for k,p in sorted(files.items()):
+                archive.write(p,k);hashes[k]=sha(p)
+            record=dict(schema='steadyreach_local_backup_1',created=utc(),checkout=checkout_id(root),files=hashes)
+            archive.writestr('BACKUP.json',json.dumps(record,ensure_ascii=False).encode('utf8'))
+        verify_archive(tmp)
+        if set(data_files(root))!=set(files) or any(sha(p)!=hashes[k] for k,p in files.items()):
+            raise ValueError('Workspace changed during backup; close native editors and retry')
+        # Windows rename refuses an existing destination.
+        tmp.rename(dest)
+    finally:tmp.unlink(missing_ok=True)
     return dict(archive=str(dest),files=len(files),source_bytes=total,sha256=sha(dest))
 
 

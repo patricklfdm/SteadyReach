@@ -193,21 +193,32 @@ def verify_installation(installation,release,key):
     return manifest
 
 
+def component(release,key,name):
+    manifest=verify(release,key)
+    rows=json.loads((release/'SBOM.json').read_text(encoding='utf-8'))['components']
+    matches=[dict(name=r['name'],version=r['version'],wheel_sha256=r['sha256'])
+             for r in rows if normalize(r['name'])==normalize(name)]
+    return dict(git_commit=manifest['git_commit'],component=name,scope='bundled Python wheels',
+                status='REVIEW_VENDOR_ADVISORY' if matches else 'ABSENT_FROM_WHEEL_INVENTORY',matches=matches)
+
+
 def main():
     cli=argparse.ArgumentParser(description=__doc__);sub=cli.add_subparsers(dest='action',required=True)
     build_cmd=sub.add_parser('build')
     for n in ('wheels','private-key','trusted-key','output'):
         build_cmd.add_argument('--'+n,type=Path,required=True)
     build_cmd.add_argument('--revision',required=True);build_cmd.add_argument('--version',required=True)
-    for a in ('verify','install'):
+    for a in ('verify','install','component'):
         cmd=sub.add_parser(a);cmd.add_argument('--release',required=True,type=Path);cmd.add_argument('--trusted-key',required=True,type=Path)
         if a=='install':
             cmd.add_argument('--destination',required=True,type=Path);cmd.add_argument('--python',required=True,type=Path)
+        if a=='component':cmd.add_argument('--name',required=True)
     args=cli.parse_args()
     if args.action=='build':
         args.wheels=args.wheels.resolve(strict=True)
         print(build(args))
     elif args.action=='verify':print(verify(args.release,args.trusted_key)['git_commit'])
+    elif args.action=='component':print(json.dumps(component(args.release,args.trusted_key,args.name),indent=2))
     else:print(install(args.release,args.trusted_key,args.destination,args.python))
 
 

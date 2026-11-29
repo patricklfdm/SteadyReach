@@ -1,5 +1,15 @@
 # Candidate installation and incident handling
 
+An administrator can verify and install the offline release, bind the workstation tools, migrate and activate with one command. Replace the example paths with local paths. If installation stops with INSTALL_IN_PROGRESS.json, preserve that installation for diagnosis and select a fresh directory. Repeating a successful rollout returns the existing switch receipt.
+
+```powershell
+python scripts/deployment.py rollout --previous D:\SR\prior --candidate D:\SR\new --control D:\SR-control --archive E:\Backups\prior.zip --release E:\Distribution --trusted-key E:\Trust\release.pub.xml --python D:\Python312\python.exe --qgis D:\Applications\QGIS-LTR --converter D:\LibreOffice\program\soffice.com --runtime E:\Runtime\msvcr100.dll
+```
+
+Use the rollback command in the operations guide. Changed candidate projects are snapshotted beside the original backup and verified before activation changes. The rollback receipt identifies the preserved work. IT retains these private archives. Share only previewed support diagnostics externally.
+
+For a dependency advisory the release maintainer runs `python scripts/software_release.py component --release E:\Distribution --trusted-key E:\Trust\release.pub.xml --name rasterio` and checks the returned version against the vendor bulletin. The workstation administrator checks native tools separately using the installed-tools receipt.
+
 [简体中文](CANDIDATE_CN.md) · [Installation, verification and rollback commands](OPERATIONS_EN.md) · [Pilot worksheet](FIRST_PILOT_EN.md)
 
 **Deployment target.** Local Windows x64, Python 3.12.14, the inspected HEC-RAS 7.0.1 US customary adapter, QGIS 3.44 LTR and the configured LibreOffice converter. Native warning/group table export needs the supported English desktop session and clipboard. Stage a candidate alongside the current installation. Keep workstation configuration and signing credentials outside the candidate ZIP.

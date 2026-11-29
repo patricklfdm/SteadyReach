@@ -12,7 +12,7 @@ from zipfile import ZipFile
 CODE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(CODE))
 from ras_workflow.common import digest,lock,read,save,sha,utc
-from ras_workflow.local_backup import checkout_id,data_files,member_key,snapshot,verify_archive
+from ras_workflow.local_backup import checkout_id,data_files,member_key,snapshot,snapshot_locked,verify_archive
 
 
 @contextmanager
@@ -182,6 +182,18 @@ def select(control,token,rollback=False):
                 candidate_inventory(candidate,manifest)
             if inventory(destination)!=record['projects']:raise ValueError('Restore or recheck the selected native results')
             event=dict(action='ROLLBACK' if rollback else 'SWITCH',at=utc(),migration=token,path=str(destination))
+            if rollback:
+                expected={**read(candidate/'INSTALLED_RELEASE.json')['shipped_examples'],**manifest['files']}
+                actual={k:sha(p) for k,p in data_files(candidate).items()}
+                changed=sum(actual.get(k)!=expected.get(k) for k in actual.keys()|expected.keys())
+                if changed:
+                    target=archive.parent/('rollback-'+digest(dict(migration=token,files=actual))+'.zip')
+                    if not target.exists():
+                        snapshot_locked(candidate,target)
+                    preserved=verify_archive(target)
+                    if preserved['files']!=actual or preserved['checkout']!=checkout_id(candidate):
+                        raise ValueError('Rollback snapshot differs from the current working edition')
+                    event['preserved_work']=dict(archive=str(target),sha256=sha(target),changed_files=changed)
             save(pointer,dict(path=str(destination),history=[*active['history'],event]))
     return event
 
@@ -211,16 +223,47 @@ def support(control,token):
                              and e.get('action') in ('SWITCH','ROLLBACK')])
 
 
+def rollout(previous,candidate,control,archive,release,trusted_key,python,qgis,converter,runtime):
+    """Resume an offline install, migrate, then select the verified edition."""
+    from software_release import verify,install,verify_installation
+    require_distinct(previous,candidate,control,archive,release)
+    verify(release,trusted_key)
+    if not candidate.exists():
+        install(release,trusted_key,candidate,python)
+    verify_installation(candidate,release,trusted_key)
+    pointer=control/'ACTIVE.json'
+    if pointer.exists():
+        active=read(pointer)
+        if active['path']==str(candidate):
+            event=active['history'][-1]
+            migration=read(control/'migrations'/(event['migration']+'.json'))
+            if (migration['source'],migration['archive'],migration['software'])!=(str(previous),str(archive),verified_software(candidate,release,trusted_key)):
+                raise ValueError('Active installation belongs to a different rollout')
+            return event
+        if active['path']!=str(previous):
+            raise ValueError('The active installation changed. Check the migration receipt.')
+    subprocess.run([str(candidate/'.venv/Scripts/python.exe'),'-B',str(candidate/'scripts/bind_release_tools.py'),
+                    '--installation',str(candidate),'--qgis',str(qgis),'--converter',str(converter),'--runtime',str(runtime)],check=True)
+    record=prepare(previous,candidate,control,archive,release,trusted_key)
+    return select(control,record['token'])
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__);commands=parser.add_subparsers(dest='action',required=True)
     new=commands.add_parser('prepare')
     for n in ('previous','candidate','control','archive','release','trusted-key'):new.add_argument('--'+n,type=Path,required=True)
+    rollout_args=('previous','candidate','control','archive','release','trusted-key','python','qgis','converter','runtime')
+    integrated=commands.add_parser('rollout')
+    for name in rollout_args:integrated.add_argument('--'+name,type=Path,required=True)
     for a in ('switch','rollback','support','open'):
         cmd=commands.add_parser(a);cmd.add_argument('--control',type=Path,required=True)
         if a!='open':cmd.add_argument('--token',required=True)
     args=parser.parse_args()
     if args.action=='prepare':
         print(json.dumps(prepare(*(getattr(args,n).resolve() for n in ('previous','candidate','control','archive','release','trusted_key'))),indent=2))
+    elif args.action=='rollout':
+        event=rollout(*(getattr(args,n.replace('-','_')).resolve() for n in rollout_args))
+        print(json.dumps(event,indent=2))
     elif args.action=='support':
         print(json.dumps(support(args.control.resolve(),args.token),indent=2))
     elif args.action=='open':
