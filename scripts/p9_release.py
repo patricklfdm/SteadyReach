@@ -38,7 +38,7 @@ def upgrade_probe(previous,dest,control,backup,release,key,python,spec):
     model=dest/'projects'/project/'app.json'
     record=read(model);record['title']+=' (isolated upgrade check)'
     save(model,record)
-    with patch.object(deployment,'snapshot_locked',side_effect=OSError('Injected low space')):
+    with patch('ras_workflow.local_backup.snapshot_locked',side_effect=OSError('Injected low space')):
         try:deployment.select(control,token,True)
         except OSError as exc:need('Injected low space' in str(exc),'Unexpected rollback error')
         else:raise ValueError('Rollback succeeded without preserving changed work')

@@ -12,7 +12,7 @@ from zipfile import ZipFile
 CODE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(CODE))
 from ras_workflow.common import digest,lock,read,save,sha,utc
-from ras_workflow.local_backup import checkout_id,data_files,member_key,snapshot,snapshot_locked,verify_archive
+from ras_workflow.local_backup import checkout_id,data_files,member_key,snapshot,verify_archive
 
 
 @contextmanager
@@ -187,6 +187,7 @@ def select(control,token,rollback=False):
                 actual={k:sha(p) for k,p in data_files(candidate).items()}
                 changed=sum(actual.get(k)!=expected.get(k) for k in actual.keys()|expected.keys())
                 if changed:
+                    from ras_workflow.local_backup import snapshot_locked
                     target=archive.parent/('rollback-'+digest(dict(migration=token,files=actual))+'.zip')
                     if not target.exists():
                         snapshot_locked(candidate,target)
