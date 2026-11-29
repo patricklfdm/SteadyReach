@@ -34,6 +34,14 @@ class IndependentEvents(unittest.TestCase):
         self.scope['validation_plan'][0]['rs']='900'
         self.assertEqual(self.outcome(location=dict(rs=900))['state'],'BOUNDARY')
 
+    def test_culvert_headwater_is_an_interior_station_when_confirmed_by_native_geometry(self):
+        self.summary['hydraulics']['model_type']='culvert'
+        self.summary['hydraulics']['profiles'][0]['headwater_rs']=500
+        flows={('Q',str(rs)):50 for rs in (100,500,900)}
+        self.assertEqual(score(self.summary,[self.event],flows)[0]['state'],'WITHIN')
+        self.scope['validation_plan'][0]['rs']='900'
+        self.assertEqual(score(self.summary,[dict(self.event,location={'rs':900})],flows)[0]['state'],'BOUNDARY')
+
     def test_section_flow_must_match_even_when_profile_discharge_matches(self):
         row,=score(self.summary,[self.event],{('Q','500'):35.})
         self.assertEqual((row['state'],row['count']),('PENDING',0))

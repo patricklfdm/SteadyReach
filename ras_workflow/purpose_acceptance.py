@@ -193,11 +193,13 @@ def evaluate(summary, events=(), comparison=None, studies=()):
                         and (not rules.get('profile') or r.get('profile',event)==rules['profile'])]
             selected=[r for r in selected if r.get('role')=='holdout' and r.get('kind') in ('stage','gage_height')
                       and (not rules.get('profile') or r.get('profile',event)==rules['profile'])]
+            from .validation_plan import end_stations,station_flows
+            native_flows=station_flows(hyd) if hyd.get('model_type')=='culvert' and selected else {}
+            ends={p['profile_id']:end_stations(hyd,p,native_flows) for p in profiles}
             def controls_stage(row):
                 station=(row.get('location') or {}).get('rs')
-                return station is not None and any(same_rs(station,p[key]) for p in profiles
-                    if row.get('profile') in (None,p['profile_id']) for key in ('tailwater_rs','headwater_rs')
-                    if p.get(key) is not None)
+                return station is not None and any(same_rs(station,end) for name,stations in ends.items()
+                    if row.get('profile') in (None,name) for end in stations)
             selected=[r for r in selected if not controls_stage(r)]
             measured,missing,_=holdout_stages(selected)
             where=event+((' · RS '+rs) if rs else '')

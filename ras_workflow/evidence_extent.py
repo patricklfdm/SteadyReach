@@ -8,10 +8,10 @@ def build(summary, decision, scored):
     config = summary.get('configuration') or {}
     purpose = decision['purpose']
     records = []
-    def add(quantity, state, profile, station, en, zh, event=None):
-        records.append(dict(quantity=quantity, state=state, profile=profile, station=station, event=event,
+    def add(quantity, state, profile, station, en, zh, event=None, **detail):
+        records.append(dict(quantity=quantity, state=state, profile=profile, station=station,event=event,
                             run=hyd.get('run_id'), purpose=purpose,
-                            heading=dict(en='Evidence for intended use', zh='用途与证据范围'), en=en, zh=zh))
+                            heading=dict(en='Evidence for intended use', zh='用途与证据范围'), en=en, zh=zh,**detail))
 
     for p in hyd.get('profiles', []):
         name = p.get('profile_id')
@@ -25,7 +25,9 @@ def build(summary, decision, scored):
                 caption+' · No independently scored stage under a frozen station and event protocol.',
                 caption+' · 尚无按冻结断面与事件方案独立评分的水位。')
         for r in points:
-            site = f"{caption} · {r['event']} · {r['date']} · RS {r['rs']}"
+            q=r.get('flow_cfs')
+            location_flow=f'{name} ({q:g} cfs)' if finite(q) else name
+            site = f"{location_flow} · {r['event']} · {r['date']} · RS {r['rs']}"
             en,zh = STATES[r['state']]
             delta = r.get('residual_ft')
             uncertainty = r.get('uncertainty_ft')
@@ -33,7 +35,8 @@ def build(summary, decision, scored):
             if finite(uncertainty):
                 comparison += f" u = {uncertainty:g} ft."
             add('stage',r['state'],name,r['rs'],site+' · Stage: '+en+'.'+comparison,
-                site+' · 水位：'+zh+'。'+comparison,r['event'])
+                site+' · 水位：'+zh+'。'+comparison,event=r['event'],date=r['date'],flow_cfs=q,
+                residual_ft=delta,uncertainty_ft=uncertainty,tolerance_ft=r['tolerance_ft'])
         if (hyd.get('model_type') or config.get('model_type'))=='culvert':
             known=finite((p.get('metrics') or {}).get('roadway_flow_software_cfs'))
             add('road_flow','MODELED_ONLY' if known else 'MISSING_NATIVE',name,None,

@@ -23,7 +23,8 @@ def audit(mercer,wisconsin):
     geom=re.search(r'CV EX01 10\.,0\.,([\d.]+),([\d.]+),([\d.]+),1',page)
     if not all((meter,tail,geom)) or 'CG 213,30.' not in page:
         raise ValueError('Mercer original records missing')
-    if ('culvert invert elevations, and the road profile' not in b[15] or
+    overtopped=re.search(r'8\s*UNT\s*Whisky,\s*Middle4\.96\.5(Yes|No)Survived',b[10])
+    if (not overtopped or 'culvert invert elevations, and the road profile' not in b[15] or
         'estimated by adjusting' not in b[15] or not re.search(r'8\s*UNT\s*Whisky,\s*Middle\s*319\s*71',b[27])):
         raise ValueError('Recheck the Wisconsin survey method and site-8 road-flow table')
     length,ds,us=map(float,geom.groups())
@@ -32,6 +33,7 @@ def audit(mercer,wisconsin):
         length_ft=length,outlet_invert_ft=ds,inlet_invert_ft=us,road_crest_ft=None,stage_uncertainty_ft=None,
         independent_road_discharge_cfs=None),wisconsin_site_8=dict(publication='NRS-GTR-231, printed pp. 12, 24, figures 4 and 6',
         event='2016-07',surveyed_controls=['cross sections','inverts','road profile'],field_evidence='high-water marks',
+        road_overtopped=overtopped[1]=='Yes',
         road_flow_cfs=319,road_share_percent=71,road_flow_method='reconstructed using flood marks',
         independent_road_discharge_cfs=None,shape='pipe arch',supported_native_shape=False))
 

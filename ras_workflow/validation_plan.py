@@ -64,6 +64,14 @@ def station_flows(hyd):
         return {(name,rs):number(q) for name,row in zip(names,values) for rs,q in zip(stations,row)}
 
 
+def end_stations(hyd,profile,flows):
+    if hyd.get('model_type')=='culvert':
+        # The adjacent headwater and tailwater sections may be inside the reach.
+        stations=sorted((rs for name,rs in flows if name==profile.get('profile_id')),key=float)
+        if stations:return {stations[0],stations[-1]}
+    return {station_key(profile[k]) for k in ('tailwater_rs','headwater_rs') if profile.get(k) is not None}
+
+
 def score(summary,events,flows=None):
     scope=summary.get('configuration',{}).get('production_scope') or {}
     retired=set(scope.get('calibration_dates',[]))
@@ -83,7 +91,7 @@ def score(summary,events,flows=None):
             if rs is None or str(e.get('profile'))!=spec['profile'] or e.get('date')!=spec['date'] or e.get('event')!=spec['event']:continue
             if station_key(rs)==spec['rs']:matches.append(e)
         profile=profiles.get(spec['profile']) or {}
-        ends={station_key(profile[k]) for k in ('tailwater_rs','headwater_rs') if profile.get(k) is not None}
+        ends=end_stations(hyd,profile,flows)
         if spec['rs'] in ends or spec['role']=='boundary' or any(e.get('role')=='boundary' for e in matches):row['state']='BOUNDARY'
         elif spec['role']=='calibration' or spec['date'] in retired or any(e.get('role')=='calibration' for e in matches):row['state']='CALIBRATION'
         elif len(matches)==1:
