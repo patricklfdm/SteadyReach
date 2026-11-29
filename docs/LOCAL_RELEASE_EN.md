@@ -12,6 +12,8 @@ Repeat with the same output directory to resume. The gate tests simulated one-en
 
 For the complete standard local release, pass both `--midway-fixture <originals/fixture.json>` and `--edition-fixtures <three-projects.json>` to `scripts/release_check.py`. A missing edition fixture leaves the release pending. Allocate space for native runs and package copies on the isolation volume. Keep the final release receipt, verified handoffs, registered data and native results when retiring the disposable workspace.
 
+The standard release ends its test worker immediately after the first Pagosa calculation reaches disk, then resumes from the checkpoint. Use `--verify-restart` with a fresh output directory to run this check independently. The `restart` receipt identifies the worker exit code, the native result reused, and the single project created on resume.
+
 ## P20 held-out events on new reaches
 
 Use an isolated Windows checkout with HEC-RAS and the report converter configured. Place the USGS originals in `status/p20_sources` under the filenames in `examples/enterprise_pilot/big_river_sources.json`. Keep the compressed DEMs and original CSVs. The commands check all nine publisher files against their registered SHA-256. Use a new output directory inside the checkout and allow space for the native results, reports and archive.

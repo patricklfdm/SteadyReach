@@ -12,6 +12,8 @@ python scripts/edition_release.py --fixtures status/edition_fixtures.json --out 
 
 整套标准同机发版使用 `scripts/release_check.py`，同时传入 `--midway-fixture <原件目录/fixture.json>` 和 `--edition-fixtures <三项目.json>`。缺少选版验收资料时，发版状态保持待处理。在隔离盘为原生结果及复制的交付包预留空间。退役副本时保留发版回执、已核对的交接包、登记资料及原生结果。
 
+标准发版会在 Pagosa 第一轮计算完整写盘后强制退出验收子进程，再从保存位置恢复。专项命令可在新输出目录加上 `--verify-restart` 复现此检查。回执中的 `restart` 记录退出码、复用的 HDF 和恢复时新建的唯一计算。
+
 ## P20 新河段留出事件核验
 
 使用独立的 Windows 检出目录及已配置的 HEC-RAS 和报告转换器。按 `examples/enterprise_pilot/big_river_sources.json` 的文件名将 USGS 原件存入 `status/p20_sources`，保留压缩 DEM 和原始 CSV。以下命令会核对九个原件的 SHA-256。验收目录应为本次新建，放在当前检出目录内。开始前留出原生结果、报告和归档所需的空间。

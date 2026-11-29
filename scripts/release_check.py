@@ -194,7 +194,7 @@ def run_checks(args,root):
     elif not passed:
         result['edition_handoff']=dict(status='NOT_RUN',reason='Resolve the preceding release check first.')
     else:
-        from edition_release import run as edition_gate
+        from edition_release import verify_restart as edition_gate
         try:
             edition_gate(Path(fixtures),root/'edition_handoff')
             result['edition_handoff']=dict(status='PASSED',sha256=sha(root/'edition_handoff/release.json'))

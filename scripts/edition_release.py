@@ -2,8 +2,10 @@
 import argparse
 from html import unescape
 from pathlib import Path
+import os
 import re
 import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
@@ -105,7 +107,7 @@ def transfer(key,choice,out):
     return result
 
 
-def check_cases(fixtures,out):
+def check_cases(fixtures,out,interrupt_after_first=False):
     ids=read(fixtures)
     need(set(ids)=={'midway','pagosa','merced'} and len(set(ids.values()))==3,'Expected three isolated projects')
     out.mkdir(parents=True,exist_ok=True)
@@ -130,6 +132,9 @@ def check_cases(fixtures,out):
         p=pagosa_revision(parent,out,n)
         if n==1:
             completed=core.model(p)['summary']
+            if interrupt_after_first:
+                save(out/'interrupted.json',dict(child=p,summary=completed,native=read(ROOT/completed['path'])['hydraulics']['raw_hdf']))
+                os._exit(73)  # Deliberately terminate only the designated release-test child.
             restored=pagosa_revision(parent,out,n)
             need(restored==p and core.model(restored)['summary']==completed and intact([completed]),
                  'Resuming the completed Pagosa step changed its native result')
@@ -165,14 +170,14 @@ def check_cases(fixtures,out):
                 browser=browser,human='DEFERRED',cross_machine='DEFERRED')
 
 
-def run(fixtures,out):
+def run(fixtures,out,interrupt_after_first=False):
     out=safe_path(ROOT,out)
     with lock(out/'release.lock'):
         receipt=out/'release.json'
         identity=dict(started=utc(),software=digest(code_identity()),fixtures=digest(read(fixtures)))
         save(receipt,dict(identity,status='RUNNING'))
         try:
-            result=check_cases(fixtures,out)
+            result=check_cases(fixtures,out,interrupt_after_first)
         except Exception as exc:
             save(receipt,dict(identity,status='FAILED',error=str(exc)))
             raise
@@ -180,10 +185,38 @@ def run(fixtures,out):
         print(receipt,flush=True)
 
 
+def verify_restart(fixtures,out):
+    """Kill a test worker at its first durable Pagosa result, then resume through handoff."""
+    out=safe_path(ROOT,out)
+    need(not out.exists(),'Use a fresh directory for the interruption check')
+    worker=subprocess.run([sys.executable,'-B','-u',str(Path(__file__).resolve()),'--fixtures',
+                           str(fixtures.resolve()),'--out',str(out),'--interrupt-test-worker'],cwd=ROOT)
+    need(worker.returncode==73 and read(out/'release.json')['status']=='RUNNING'
+         and not (out/'pagosa_revision_2.json').exists(),'Unexpected interruption checkpoint')
+    first=read(out/'interrupted.json')
+    before={p.name for p in (ROOT/'projects').iterdir() if p.is_dir()}
+    run(fixtures,out)
+    result=read(out/'release.json')
+    child=read(out/'pagosa_revision_2.json')['child']
+    added={p.name for p in (ROOT/'projects').iterdir() if p.is_dir()}-before
+    second=core.model(child)['summary']
+    native=read(ROOT/second['path'])['hydraulics']['raw_hdf']
+    need(result['status']=='PASS' and first['summary']==result['resumed_pagosa_result']
+         and first['child']==read(out/'pagosa_revision_1.json')['child'] and added=={child}
+         and native!=first['native'] and intact([first['summary'],first['native'],second,native]),
+         'Recovery changed a completed result or ran an unexpected project')
+    result['restart']=dict(worker_exit=worker.returncode,completed=first,new_project=child,second_summary=second,second_native=native)
+    save(out/'release.json',result)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixtures',required=True,type=Path)
     parser.add_argument('--out',required=True,type=Path)
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--verify-restart',action='store_true',help='Use a fresh directory to prove recovery from an interrupted worker')
+    mode.add_argument('--interrupt-test-worker',action='store_true',help=argparse.SUPPRESS)
     args=parser.parse_args()
     out=safe_path(ROOT,args.out)
-    run(args.fixtures,out)
+    if args.verify_restart:verify_restart(args.fixtures,out)
+    else:run(args.fixtures,out,args.interrupt_test_worker)
