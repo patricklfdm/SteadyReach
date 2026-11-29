@@ -1,0 +1,7 @@
+# Reading field coverage
+
+The edition brief lists the modeled profile, discharge, station, event and water-level comparison in the result, reports and handoff. Register the intended use and tolerance before calculation. For independent validation, reserve an interior observation. The absolute error plus documented vertical uncertainty must fit the tolerance. Outlet levels used as boundary inputs and events used for calibration have separate roles.
+
+* **River water levels.** A passing station applies at the recorded event discharge and geometry. To evaluate floodplain flow partition, obtain contemporaneous branch discharge measurements at the section. A stage match alone cannot establish the flow split.
+* **Culvert headwater.** Mercer Creek has measured discharge of 21.5 cfs, observed approach and tailwater elevations of 8.65 and 8.14 ft and invert elevations of 6.28 and 6.05 ft on the example datum. The approach stage provides a comparison while tailwater is an input. The record gives no independent road discharge or project vertical uncertainty. [USGS WRIR 98-4166, Mercer Creek worked example](https://pubs.usgs.gov/wri/1998/4166/report.pdf)
+* **Road overtopping.** The 2016 Wisconsin study documents flood observations and surveyed crossing geometry. Its tabulated over-road discharges come from hydraulic reconstruction. Use the original road profile and flood marks for their documented purposes. Verify the opening shape before transferring geometry. [US Forest Service NRS-GTR-231, figures 4–6 and table 3](https://research.fs.usda.gov/treesearch/69399)

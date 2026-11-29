@@ -92,6 +92,7 @@ def build(summary, decision, events, steps=(), comparison=None, studies=(), ques
         *([contract] if contract else []),
         *([source_issue] if source_issue else []), followup,
         *decision.get('use_limits', []),
+        *decision.get('evidence_extent', []),
         *conclusions(summary,steps,comparison),
         dict(next_decision,heading=dict(en='Evidence from the edition comparison' if retained else 'Basis for the first action',
                                         zh='选版所依据的两版对比' if retained else '首要行动的依据')),

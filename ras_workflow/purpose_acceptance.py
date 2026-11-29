@@ -189,6 +189,12 @@ def evaluate(summary, events=(), comparison=None, studies=()):
                         and (not rules.get('profile') or r.get('profile',event)==rules['profile'])]
             selected=[r for r in selected if r.get('role')=='holdout' and r.get('kind') in ('stage','gage_height')
                       and (not rules.get('profile') or r.get('profile',event)==rules['profile'])]
+            def controls_stage(row):
+                station=(row.get('location') or {}).get('rs')
+                return station is not None and any(same_rs(station,p[key]) for p in profiles
+                    if row.get('profile') in (None,p['profile_id']) for key in ('tailwater_rs','headwater_rs')
+                    if p.get(key) is not None)
+            selected=[r for r in selected if not controls_stage(r)]
             measured,missing,_=holdout_stages(selected)
             where=event+((' · RS '+rs) if rs else '')
             if missing:
@@ -214,13 +220,19 @@ def evaluate(summary, events=(), comparison=None, studies=()):
                     values=f"{row['observed_ft']*.3048:.4f} / {row['model_ft']*.3048:.4f} m"
                     delta=f"{row['residual_ft']*.3048:+.4f} m"
                     src=str(row.get('source') or '')
-                    add('exceeded' if abs(row['residual_ft'])>limit else 'met',
+                    uncertainty=row.get('uncertainty_ft')
+                    verdict=('exceeded' if abs(row['residual_ft'])>limit else
+                             'met' if finite(uncertainty) and uncertainty>0 and abs(row['residual_ft'])+uncertainty<=limit else 'missing')
+                    add(verdict,
                         where_at+f'Observed / modeled {values}. Modeled minus observed {delta}. Investigation limit {limit*.3048:.3f} m. '+src,
                         where_at+f'实测／计算 {values}。计算减实测 {delta}，调查门槛 {limit*.3048:.3f} m。'+src)
                     rows[-1]['field_check']=dict(rs=station,profile=row.get('profile'),residual_ft=row['residual_ft'],limit_ft=limit)
                 peak=max(abs(r['residual_ft']) for r in measured)
-                add('met' if peak<=limit else 'exceeded',where+f' · Peak absolute stage error {peak:.3f} ft (limit {limit:g} ft).',
-                    where+f' · 最大绝对水位误差 {peak:.3f} ft（限值 {limit:g} ft）。')
+                bounded=all(finite(r.get('uncertainty_ft')) and r['uncertainty_ft']>0 and
+                            abs(r['residual_ft'])+r['uncertainty_ft']<=limit for r in measured)
+                add('exceeded' if peak>limit else 'met' if bounded else 'missing',
+                    where+f' · Peak absolute stage error {peak:.3f} ft (limit {limit:g} ft). Acceptance includes vertical uncertainty.',
+                    where+f' · 最大绝对水位误差 {peak:.3f} ft（限值 {limit:g} ft）。验收按误差绝对值加垂直测量不确定度判断。')
     if scope.get('calibration_dates') and not any(r['role']=='holdout' for r in planned) and purpose=='review':
         add('missing','Reserve a replacement independent event before claiming field performance.',
             '需另行登记独立验证事件，才能评价现场表现。')
@@ -239,7 +251,9 @@ def evaluate(summary, events=(), comparison=None, studies=()):
               'CONDITIONS_MET':('Purpose conditions met','已满足约定的用途条件')}
     allowed=PURPOSE[purpose]
     localized=any(r.get('stations') or r.get('excluded') or r.get('control_stations') for r in use_rows)
-    return dict(state=state,purpose=purpose,criteria=rules,rows=rows,use_limits=use_rows,
+    from .evidence_extent import build
+    evidence=build(summary,dict(purpose=purpose,criteria=rules),planned)
+    return dict(state=state,purpose=purpose,criteria=rules,rows=rows,use_limits=use_rows,evidence_extent=evidence,
                 en=labels[state][0]+' · '+allowed[0]+(' · See the station-specific limits.' if localized else ''),
                 zh=labels[state][1]+' · '+allowed[1]+(' · 请按断面适用范围引用。' if localized else ''),
                 note_en='Apply the hydraulic QA limitations and verify the matching packages before release. Open items may be shared for diagnostic review.',

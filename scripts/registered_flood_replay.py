@@ -55,6 +55,23 @@ def audit(folder):
         if any(saved[k]['residual_ft']!=v for k,v in r['residual_ft'].items()):
             raise ValueError('Registered residual differs from original measurements')
     criteria=p['criteria']
+    from ras_workflow.evidence_extent import build
+    from ras_workflow.validation_plan import score
+    event=p['event_utc'][:10]
+    plan=[];observations=[];flows={}
+    for row in interior:
+        rs=row['rs'];observed=row['observed_ft'];modeled=coarse[rs]['wse_ft']
+        spec=dict(profile='May06',rs=rs,event='New Madrid',date=event,role='holdout')
+        plan.append(dict(spec,tolerance_ft=criteria['point_ft']))
+        observations.append(dict(spec,location=dict(rs=rs),kind='stage',observed_ft=observed,
+                            model_ft=modeled,residual_ft=modeled-observed,flow_cfs=p['q_cfs'],
+                            uncertainty_ft=row['uncertainty_ft']))
+        flows['May06',rs]=p['q_cfs']
+    summary=dict(configuration=dict(production_scope=dict(validation_plan=plan)),hydraulics=dict(
+        model_type='river',run_id=forecasts['coarse']['run'],profiles=[dict(profile_id='May06',flow_cfs=p['q_cfs'])]))
+    extent=build(summary,dict(purpose='review'),score(summary,observations,flows))
+    if {r['state'] for r in extent}!={'WITHIN','EXCEEDED','NO_INDEPENDENT_SPLIT'}:
+        raise ValueError('The stage observations must support exactly one interior point and leave the split unverified')
     maxima={k:max(abs(r['residual_ft'][k]) for r in interior) for k in frames}
     mean={k:sum(r['residual_ft'][k] for r in interior)/len(interior) for k in frames}
     if (len(interior)!=criteria['independent_locations'] or len({r['rs'] for r in interior})!=len(interior)
@@ -64,4 +81,4 @@ def audit(folder):
         raise ValueError('New Madrid limitations differ from the preregistered regression')
     return dict(protocol=ref,seal=item(folder/'seal.json'),score=item(folder/'score.json'),status=s['status'],
                 scope=p['scope'],criteria=criteria,holdouts=interior,mean_residual_ft=mean,maximum_abs_ft=maxima,
-                spacing=dict(rs=peak,change_ft=delta[peak]),forecasts=forecasts)
+                spacing=dict(rs=peak,change_ft=delta[peak]),forecasts=forecasts,evidence_extent=extent)

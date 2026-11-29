@@ -52,8 +52,9 @@ class PurposeAcceptance(unittest.TestCase):
     def test_observations_need_matched_event_station_role_datum_and_uncertainty(self):
         rules={'event':'storm','rs':'100','max_residual_ft':.5,'basis':'Project brief'}
         row=dict(role='holdout',kind='stage',issues=[],event='storm',location={'rs':'100.00'},
-                 uncertainty_ft=.1,residual_ft=-.5)
+                 uncertainty_ft=.1,residual_ft=-.4)
         self.assertEqual(self.result(rules,'review',events=[row]),'CONDITIONS_MET')
+        self.assertEqual(self.result(rules,'review',events=[dict(row,residual_ft=-.5)]),'NEED_EVIDENCE')
         self.assertEqual(self.result(rules,'review',events=[dict(row,residual_ft=-.51)]),'REVISE')
         for changes in [dict(role='boundary'),dict(issues=['datum']),dict(uncertainty_ft=None),
                         dict(location={'rs':'200'}),dict(event='other')]:
