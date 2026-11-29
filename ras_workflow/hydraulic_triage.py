@@ -2,6 +2,40 @@
 from .common import finite
 
 
+def disposition(issue, decision):
+    """Give the operator an action and an observable condition for changing it."""
+    code = issue['code']
+    tool = (issue.get('action') or {}).get('tool')
+    if code in ('CHECK_FIELD_CONTROL', 'KEEP_REFERENCE'):
+        mode = 'STOP'
+        en = 'Keep the scored run. Resume with a separate revision only when a documented change to the control, surveyed geometry or flow path can test a specific cause. Preserve the original validation score.'
+        zh = '保留当前评分。取得能检验具体成因的新边界、几何或过流路径资料后，再开独立修订版。保留原验证评分。'
+    elif code in ('VERIFY_BARREL_INVERTS','VERIFY_ROAD_CREST','VERIFY_FLOW_PATH',
+                  'VERIFY_OUTLET_INFLUENCE','COMPLETE_FIELD_EVIDENCE') or (
+            code=='RESOLVE_CRITERION' and tool in ('observations','invert-request','field-feedback')):
+        mode = 'FIELD'
+        en = 'Check existing records first, then request the missing measurement. Recompute only if a confirmed return changes a hydraulic input. An independent observation alone calls for rescoring the saved run.'
+        zh = '先查现有原件，再补缺少的测量。确认回传资料改变了水力输入时才重算；仅新增独立观测时，直接复核原运行。'
+    elif code=='RESOLVE_CRITERION' and tool=='sensitivity' and any(
+            r.get('complete') is False and r.get('side') and
+            r.get('profile')==(issue.get('action') or {}).get('profile') for r in decision.get('use_limits',[])):
+        mode = 'RUN'
+        en = 'Confirm the documented range and run the missing single-factor boundary cases on this edition. Reuse completed cases with matching inputs.'
+        zh = '确认有依据的取值范围，在本版只补跑缺少的单因素边界工况。输入一致且已完成的工况沿用原结果。'
+    elif code=='RESTORE_COMPARISON':
+        mode = 'RESTORE'
+        en = 'Restore the matching source run and comparison records before selecting an edition.'
+        zh = '先恢复对应原运行和对比记录，再选版。'
+    else:
+        mode = 'REVIEW'
+        en = 'Inspect the cited condition on this edition. Keep the current run while the evidence and intended use are reviewed.'
+        zh = '先核对本版所列条件。核查依据与用途期间保留当前运行。'
+    heading = {'STOP': ('Stop tuning','停止调参'), 'FIELD': ('Obtain field evidence','查原件或补测'),
+               'RUN': ('Run missing trials','补跑试算'), 'RESTORE': ('Restore evidence','恢复依据'),
+               'REVIEW': ('Review the current run','核对现有结果')}[mode]
+    return dict(mode=mode,heading=dict(en=heading[0],zh=heading[1]),en=en,zh=zh)
+
+
 def recommendation(decision, steps=(), comparison=None, studies=(), summary=None):
     review = (comparison or {}).get('review') or {}
     rows = decision.get('rows') or []
@@ -12,12 +46,9 @@ def recommendation(decision, steps=(), comparison=None, studies=(), summary=None
         f = row.get('field_check') or {}
         return abs(f['residual_ft'])-f['limit_ft'] if f else -1
     observation = max(field_rows, key=excess, default=None)
-    spacing = next((s for s in reversed(studies or []) if s.get('convergence')), {})
-    conv = spacing.get('convergence') or {}
-    limit = conv.get('threshold_ft')
     profile = ((observation or {}).get('field_check') or {}).get('profile')
-    stable = finite(limit) and any(r.get('profile')==profile and r.get('status')=='STABLE_AT_REVIEW_THRESHOLD'
-                                   for r in conv.get('rows',[]) if profile)
+    spacing = next(((s['convergence'],r) for s in reversed(studies or [])
+                    for r in (s.get('convergence') or {}).get('rows',[]) if profile and r.get('profile')==profile),None)
     heading = dict(en='Next engineering decision', zh='下一项工程判断')
 
     def result(code, action, evidence, en, zh):
@@ -34,8 +65,13 @@ def recommendation(decision, steps=(), comparison=None, studies=(), summary=None
                       'Restore the paired observations before using warning counts to rank these editions.',
                       '先恢复两版对应的实测记录，再解释警告数的变化。')
     if observation:
-        note = (f'The tested spacing series met its {limit:g} ft numerical threshold. ' if stable else '')
-        cn = (f'已试算的加密序列达到 {limit:g} ft 数值门槛。' if stable else '')
+        note = cn = ''
+        if spacing and finite(spacing[0].get('threshold_ft')):
+            limit = spacing[0]['threshold_ft']
+            if spacing[1].get('status')=='STABLE_AT_REVIEW_THRESHOLD':
+                note,cn = f'The tested spacing series met its {limit:g} ft numerical threshold. ', f'已试算的加密序列达到 {limit:g} ft 数值门槛。'
+            elif spacing[1].get('status')=='NOT_CONVERGED':
+                note,cn = f'The spacing series remains open at {limit:g} ft. ', f'本工况断面加密尚未达到 {limit:g} ft 的要求。'
         facts = observation.get('field_check')
         evidence = observation
         if facts:

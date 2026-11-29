@@ -1,5 +1,11 @@
 # Reading field coverage
 
+The first action on the results page identifies when to stop tuning, obtain a field record or run a missing trial. A returned boundary or surveyed geometry can change an input; confirm it on a separate revision. An independent interior water level can be compared against the existing native run. Keep the frozen score when changing a model after seeing the observations. The same action accompanies the edition in reports and on handoff.
+
+The East Fork high-flow event and the historical Morrison Gulch circular pipe include measured values, frozen comparison criteria, native river readback, residuals and remaining survey needs. [Reproduce the two independent field checks](../examples/field_checks/README.md)
+
+For the four-site results regression, put the isolated saved project IDs in a JSON object with the keys `new_madrid`, `pagosa`, `merced` and `midway`. Run `python scripts/check_result_actions.py fixtures.json status/action_receipt.json` from that checkout. Select the New Madrid May 6 coarse edition with its registered interior observations, the Pagosa downstream boundary trial, the Merced RS 4700 geometry comparison and the Midway edition with unverified inverts.
+
 To replay the two crossing records below, download both original PDFs and run `python scripts/published_crossings.py --mercer originalA.pdf --wisconsin originalB.pdf`. The check verifies the files and distinguishes direct measurement, prescribed stage and reconstruction. The 319 cfs (71%) over the Wisconsin site 8 road is a reconstructed value. Its pipe arch is outside the circular and box opening scope.
 
 Open the first survey action on the results page. The numbered measurements explain which decision each return can change. For a crossing, the same request can carry invert elevations and missing road-crest profiles. Return only the measured rows, retain the supplied station axis, and attach a changed alignment for separate review. For a river, the first request locates the event outlet or the floodplain opening. Check the affected inputs in the revision before calculating.

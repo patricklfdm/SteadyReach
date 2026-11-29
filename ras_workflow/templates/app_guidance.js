@@ -316,7 +316,19 @@ function showResultAssessment(overview,a,box=overview){
     brief.append(el('h3',tr('Working edition and next action','本版用途与下一步')),el('code',a.edition_brief.run_id));
     const list=el('dl');brief.append(list);
     const count=a.edition_brief.first_row_count||a.edition_brief.rows.length;
-    for(const item of a.edition_brief.rows.slice(0,count))list.append(el('dt',label(item.heading)),el('dd',label(item)));
+    for(const item of a.edition_brief.rows.slice(0,count)){
+     const term=el('dt',label(item.heading)),description=el('dd',label(item));
+     if(item.mode){
+      term.dataset.disposition=item.mode;
+      if(item.mode==='RUN'&&!current.native_review&&a.level>0){
+       description.append(button('Review missing boundary trials','核对缺少的边界试算',()=>{
+        openGuidanceTool('check-batch');
+        document.getElementById('qa-tool-check-batch')?.dispatchEvent(new CustomEvent('steadyreach-review-boundary'));
+       }));
+      }
+     }
+     list.append(term,description);
+    }
     if(a.edition_brief.survey_task && a.level>0 && !current.native_review){
      const identity={id:current.id,revision:current.revision,summary_hash:current.summary.sha256,issue_token:a.edition_brief.issue_token};
      const bar=el('div',undefined,'actions');brief.append(bar);

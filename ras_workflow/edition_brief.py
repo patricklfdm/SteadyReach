@@ -55,7 +55,7 @@ def build(summary, decision, events, steps=(), comparison=None, studies=(), ques
     def row(en_title, zh_title, en, zh):
         return dict(heading=dict(en=en_title, zh=zh_title), en=en, zh=zh)
     from .method_review import conclusions
-    from .hydraulic_triage import recommendation
+    from .hydraulic_triage import recommendation, disposition
     from .delivery_templates import delivery_row
     contract = delivery_row(scope)
     next_decision = recommendation(decision, steps, comparison, studies, summary)
@@ -63,6 +63,8 @@ def build(summary, decision, events, steps=(), comparison=None, studies=(), ques
     from .edition_advice import build as edition_advice
     chosen = baseline_choice(summary)
     retained = (chosen or {}).get('investigation')
+    if next_decision['code'] in ('CHECK_FIELD_CONTROL','KEEP_REFERENCE','RESTORE_COMPARISON'):
+        retained = None
     if retained and retained['code'] != 'REGISTER_CRITERIA':
         next_decision = retained
     source_issue = inherited_row(summary)
@@ -81,10 +83,12 @@ def build(summary, decision, events, steps=(), comparison=None, studies=(), ques
         advice_rows += origin_advice['rows']
     followup = route(next_decision)
     first, survey = first_action(next_decision, decision, summary, bool(retained))
+    operating_action = disposition(next_decision, decision)
+    first.insert(1,operating_action)
     from .survey_order import build as survey_order
     priorities=survey_order(survey,summary,decision)
     first.extend(priorities)
-    return dict(run_id=h.get('run_id'), next_decision=next_decision, issue_token=digest(next_decision), followup=followup,
+    return dict(run_id=h.get('run_id'), next_decision=next_decision, operating_action=operating_action, issue_token=digest(next_decision), followup=followup,
                 survey_task=survey, survey_priorities=priorities, edition_advice=advice, selected_advice=origin_advice,
                 first_row_count=1+len(first)+len(advice_rows)+bool(selected), rows=[
         row('Edition use', '本版用途', answer[0]+' '+decision['en'], answer[1]+decision['zh']),

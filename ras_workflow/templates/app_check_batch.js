@@ -45,9 +45,20 @@ function renderCheckBatch(parent){
  const budget=field(grid,'checks-budget','Optional maximum new native calculations','本批次最多新增计算次数（选填）',options.calculation_budget??'','number');budget.min=0;budget.max=100;
  const guidance=el('p');box.append(guidance);
  const previewBox=el('div');let proposal=current.check_batch_preview||null;
+ let edited=false;
+ for(const name of ['input','change'])box.addEventListener(name,()=>{edited=true;});
+ box.addEventListener('steadyreach-review-boundary',()=>{
+  if(proposal||current.active_check_batch||edited){
+   guidance.textContent=tr('Your current choices are saved here. Review them before preparing boundary trials.','当前已保留你的选择。准备边界试算前，请先核对这些设置。');
+  }else{
+   question.value='boundary';scopeQuestion();integrate.checked=true;
+   guidance.textContent=tr('Review the boundary ranges and prepare the preview to see which trials are missing.','请核对边界范围并生成预览，查看还缺哪些试算。');
+  }
+  notify(guidance.textContent);
+ });
  box.addEventListener('steadyreach-recommend-checks',event=>{
   const r=event.detail;if(!r)return;
-  reset();question.value='combined';scopeQuestion();range.checked=r.sensitivity;spacing.checked=r.spacing;integrate.checked=true;
+  edited=true;reset();question.value='combined';scopeQuestion();range.checked=r.sensitivity;spacing.checked=r.spacing;integrate.checked=true;
   if(geometry)geometry.checked=r.geometry;if(scope)scope.value=r.spacing_scope;
   if(r.maximum_width_ft)width.value=r.maximum_width_ft;
   guidance.textContent=r.field_first?tr('Field evidence is still needed. Obtain it first if it could change the model; run these checks to diagnose the current inputs.','仍需现场证据。若新资料会改变模型，优先取证；此批次可诊断当前输入。'):tr('Check selections reflect this edition.','已按本版证据选择检查。');

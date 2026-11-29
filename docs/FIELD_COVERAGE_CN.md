@@ -1,5 +1,11 @@
 # 如何解读实测覆盖范围
 
+打开结果页，先看首要行动。页面会指出什么时候停止调参、先补现场资料或补跑缺少的试算。取得新的边界控制或实测几何后，在独立修订版中确认改变的输入。仅新增独立内点水位时，可对照已有原生结果。看到观测之后再修模，须保留最初冻结的评分。报告与交接页沿用所选版本的行动说明。
+
+East Fork 高流量事件和 Morrison Gulch 历史圆涵案例提供实测值、算前门槛、河段原生结果、逐点偏差和待补资料。[独立重放两个实测案例](../examples/field_checks/README.zh-CN.md)
+
+复核四个场地的页面数据时，将隔离副本已保存的项目 ID 填入 JSON 对象，键为 `new_madrid`、`pagosa`、`merced` 和 `midway`。在副本根目录运行 `python scripts/check_result_actions.py fixtures.json status/action_receipt.json`。分别选取已登记内点实测的 New Madrid 5 月 6 日粗断面版、Pagosa 下游边界试算版、Merced RS 4700 几何对比修订版，以及两端涵底待核实的 Midway 版。
+
 管理员可从两份下列出版物下载原版 PDF，运行 `python scripts/published_crossings.py --mercer 原件A.pdf --wisconsin 原件B.pdf`。程序校验文件指纹并读取有来源的测量记录、边界输入和反算结果。威斯康星第 8 处的 319 cfs、71% 为道路越流反算值。该处扁管拱涵超出当前圆涵／箱涵范围。
 
 在结果页打开首要补测任务。各项按优先级列出，并注明回传后能决定什么。涵洞可同次下发缺失的涵底和路面控制线。只回填实测行，沿用表内站距，测线变化时附原测线单独复核。河段任务定位同期出口控制点或漫滩开口。确认修订版中受影响的输入后再计算。
