@@ -1,5 +1,7 @@
 """Read-only checks against the requested outputs, before the native solver starts."""
 import shutil
+import tempfile
+from pathlib import Path
 from .common import ROOT, safe_path
 from .map_raster import horizontal, map_bounds, terrain, terrain_crs
 
@@ -9,6 +11,7 @@ def evaluate(project, config, geometry, mapped, *, raster=None, engine=None):
     from rasterio import open as open_raster
     from .river_observations import datum as normalize_datum
     result = {'solver': {'issues': []}, 'reports': {'issues': []}, 'gis': {'issues': []}}
+    result['export_desktop']=native_session.export_desktop()
     def issue(group, code, en, zh):
         result[group]['issues'].append(dict(code=code, en=en, zh=zh))
 
@@ -68,6 +71,20 @@ def evaluate(project, config, geometry, mapped, *, raster=None, engine=None):
             issue('gis','MAP_DISK','Free space for the two terrain crops.','请为两份地形栅格释放空间。')
     except OSError as exc:
         issue('solver','DISK_UNAVAILABLE','Check the project drive. '+str(exc),'请检查项目所在磁盘。'+str(exc))
+    try:
+        temporary=Path(tempfile.gettempdir())
+        temp_free=shutil.disk_usage(temporary).free
+        shared=temporary.stat().st_dev==project.parent.stat().st_dev
+        # One uncompressed Float32 working crop in addition to the two final crops.
+        scratch=4*result['gis'].get('terrain',{}).get('width',0)*result['gis'].get('terrain',{}).get('height',0)
+        disk=result.setdefault('disk',{})
+        disk.update(temp_free_bytes=temp_free,same_volume=shared,working_crop_bytes=scratch)
+        if temp_free==0:
+            issue('reports','TEMP_FULL','Free the Windows temporary volume before generating reports.','请为 Windows 临时目录释放空间，再生成报告。')
+        elif scratch and scratch+(disk.get('two_terrain_crops_bytes',0) if shared else 0)>temp_free:
+            issue('gis','TEMP_MAP_SPACE','Free space for the temporary and final terrain crops.','请为临时地形和两份交付地形释放空间。')
+    except OSError as exc:
+        issue('reports','TEMP_UNAVAILABLE','Check the Windows temporary folder. '+str(exc),'请检查 Windows 临时目录。'+str(exc))
     for group in ('solver','reports','gis'):
         row=result[group]
         row['status']='BLOCKED' if row['issues'] else 'NOT_REQUESTED' if group=='gis' and not mapped else 'EXTENT_PENDING' if row.get('extent_pending') else 'CHECKED'

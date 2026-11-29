@@ -8,12 +8,14 @@ from .common import ROOT, digest, intact, read, safe_path
 PAGES = {'model', 'confirm', 'overview', 'review', 'delivery'}
 ACTIONS = {'prepare', 'acquire', 'analyze', 'run', 'resume-run', 'delivery', 'report', 'native-export',
            'native-outputs', 'check-batch', 'study', 'field-resume'}
-CODES = {'INPUT_EVIDENCE', 'EDITION_MISMATCH', 'EXPORT_TIMEOUT', 'EXPORT_FAILED', 'LOW_SPACE',
+CODES = {'INPUT_EVIDENCE', 'EDITION_MISMATCH', 'EXPORT_TIMEOUT', 'EXPORT_FAILED', 'DESKTOP_UNAVAILABLE', 'LOW_SPACE',
          'ENVIRONMENT', 'SOLVER', 'UNCLASSIFIED'}
 
 
 def classify(message, action=''):
     message = str(message).lower()
+    if 'interactive desktop unavailable' in message:
+        return 'DESKTOP_UNAVAILABLE'
     if any(word in message for word in ('disk full','no space','磁盘已满','free space')):
         return 'LOW_SPACE'
     if any(word in message for word in ('mismatch','changed','stale','different edition','版本错配','已变化')):

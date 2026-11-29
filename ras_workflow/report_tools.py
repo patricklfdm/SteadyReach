@@ -36,6 +36,9 @@ def discover(config_path=None):
                 python_executable=sys.executable, packages=packages, renderer='repository_worker_with_libreoffice_and_pdfium')
 
 
+RENDER_TIMEOUT_SECONDS=240
+
+
 def render(docpath, config_path=None):
     import win32api, win32job
     docpath = safe_path(ROOT, docpath); tools = discover(config_path)
@@ -55,7 +58,7 @@ def render(docpath, config_path=None):
             try:
                 win32job.AssignProcessToJobObject(job, proc._handle)
                 proc.stdin.write(b'GO\n'); proc.stdin.close()
-                code = proc.wait(timeout=240); status = 'EXITED'
+                code = proc.wait(timeout=RENDER_TIMEOUT_SECONDS); status = 'EXITED'
             except subprocess.TimeoutExpired: status = 'TIMEOUT'
             except Exception:
                 proc.terminate(); proc.wait(timeout=10); raise

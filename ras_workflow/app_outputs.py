@@ -16,7 +16,7 @@ AUTOMATIC_SCOPE='ALL_COMPUTED_PROFILES_VERIFIED_SINGLE_REACH'
 FULL_SCOPES=('ALL_REQUESTED_PROFILES_USER_CONFIRMED',AUTOMATIC_SCOPE)
 
 
-def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None):
+def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None,*,field_sources=True):
     if not intact([summary_entry]+files):raise ValueError('Source or solver summary changed')
     summary=read(ROOT/summary_entry['path']);h=summary['hydraulics'];verified_profiles(h)
     controller=read(ROOT/h['raw_controller']['path']);hdf=ROOT/h['raw_hdf']['path']
@@ -53,7 +53,9 @@ def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None):
                 pi,p,gi,name=found[0];key=(p['profile_id'],name)
                 if key in seen:raise ValueError('Duplicate profile/group export')
                 seen.add(key);v=parsed['values'];g=groups[gi]
+                checked={}
                 def compare_display(label,value,reference):
+                    checked[label]=reference
                     try:_close(v[label],value,label)
                     except ValueError:
                         # A hash-bound native export can expose display/machine differences.
@@ -75,6 +77,13 @@ def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None):
                     for label in ['Q Culv Group (cfs)','Q Barrel (cfs)','Culv Vel US (ft/s)','Culv Vel DS (ft/s)','E.G. IC (ft)','E.G. OC (ft)','Culv Full Len (ft)','Q Weir (cfs)']:
                         field=label.rsplit(' (',1)[0];compare_display(label,number(matches[0]['metrics'][field]),'Independent first-group COM')
                 rows.append(dict(profile=p['profile_id'],group_id=gi,native_group=name,**{k:v[label] for k,label in FIELDS.items()},raw_fields=v,export=entry,numeric_resolution=.01))
+                if field_sources:
+                    for label in ('# Barrels','Culv Inv El Up (ft)','Culv Inv El Dn (ft)'):
+                        checked[label]='HDF structure geometry'
+                    rows[-1]['field_sources']={label:dict(state='NATIVE_BLANK' if value is None else 'DISPLAY_DIFFERENCE'
+                        if any(d['field']==label and d['profile']==key[0] and d['group_id']==gi for d in display_differences)
+                        else 'CROSSCHECKED' if label in checked else 'NATIVE_TABLE',reference=checked.get(label))
+                        for label,value in v.items()}
             else:
                 if warnings is not None:raise ValueError('Supply one complete native warning export')
                 warnings=warning_parse(text,ids[0]);warnings['source']=entry
@@ -105,12 +114,16 @@ def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None):
             display_differences=display_differences,
             method='OWNED_HEC_RAS_NATIVE_EXPORT_CROSSCHECKED_AGAINST_HDF_AND_COM',
             limitation='Native text was exported automatically from a verified owned HEC-RAS process, with unchanged input/output hashes. Values use native display precision. Missing/blank stays null. Export does not rerun the solver or confer engineering acceptance.')
+    if field_sources:
+        bundle['schema']='native_supplement_2'
+        bundle['warning_source']=warnings['source'] if warnings else None
     return bundle
 
 
 def validate(entry):
     if not intact([entry]):raise ValueError('Native supplement changed')
-    saved=read(ROOT/entry['path']);rebuilt=inspect(saved['summary'],saved['files'],saved['scope_confirmed'],saved.get('automatic_receipt'))
+    saved=read(ROOT/entry['path']);rebuilt=inspect(saved['summary'],saved['files'],saved['scope_confirmed'],saved.get('automatic_receipt'),
+        field_sources=saved.get('schema')=='native_supplement_2')
     if saved!=rebuilt:raise ValueError('Supplement differs from reparsed source exports')
     return saved
 
@@ -166,10 +179,12 @@ def attach_automatic(summary,output,receipt_entry=None,error=None):
 def retry(key):
     """Read an isolated copy of saved native results; never recompute or edit the source."""
     import shutil
-    from . import native
+    from . import native,native_session
     m=core.model(key);summary_entry=m.get('summary')
     if not summary_entry or not intact([summary_entry]):raise ValueError('No intact result to export')
     summary=read(ROOT/summary_entry['path']);h=summary['hydraulics'];verified_profiles(h)
+    if native_session.export_desktop()=='UNAVAILABLE':
+        raise RuntimeError('Interactive desktop unavailable. Reconnect the unlocked Windows session and retry native export. / 请重连已解锁的 Windows 会话，再重试原生导出。')
     source=(ROOT/h['raw_hdf']['path']).parent;request=read(source.parent/'request.json')
     engine=native.discover()
     if engine.get('status')!='READY':raise ValueError(str(engine.get('blocking_items',engine)))

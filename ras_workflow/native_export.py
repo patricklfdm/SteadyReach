@@ -123,6 +123,10 @@ def capture(controller, project, pid, output, profiles):
         profiles=[p['id'] for p in profiles],scope='ONE_RIVER_ONE_REACH_ONE_CULVERT_CROSSING',solver_rerun=False)
     try:
         import h5py
+        from .native_session import export_desktop
+        result['desktop']=export_desktop()
+        if result['desktop']=='UNAVAILABLE':
+            raise ValueError('Interactive desktop unavailable. Unlock or reconnect the original session, then retry native exports for this result.')
         guard();controller.ShowRas();main=wait(lambda:window('HEC-RAS 7.0.1'),'main window')
         with h5py.File(project.with_suffix('.p01.hdf')) as f:
             if not f.attrs['File Version'].decode().startswith('HEC-RAS 7.0.1 ') or f.attrs['Units System']!=b'US Customary':raise ValueError('Uninspected native export version/units')

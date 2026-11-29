@@ -129,6 +129,11 @@ function renderFinalReview(){
  if(review.run_readiness){
   const r=review.run_readiness,labels={CHECKED:tr('Checks passed','检查通过'),BLOCKED:tr('Action needed','需处理'),EXTENT_PENDING:tr('Confirm extent after compilation','原生几何编译后核对范围'),NOT_REQUESTED:tr('Not requested','未选择')};
   table(screen,[tr('Before calculating','开算前预检'),tr('Status','状态')],[[tr('HEC-RAS installation and session','HEC-RAS 安装与会话'),labels[r.solver.status]],[tr('Report tools','报告工具'),labels[r.reports.status]],['GIS / Mapper',labels[r.gis.status]]]);
+  if(r.export_desktop&&r.export_desktop!=='AVAILABLE')screen.append(el('p',tr('Desktop table export may need an unlocked Windows session. Reconnect and retry the export from the computed result.','原生表格导出可能需要解锁 Windows。重连后可在结果页重试导出。'),'warning'));
+  if(r.disk&&Number.isFinite(r.disk.free_bytes)&&Number.isFinite(r.disk.temp_free_bytes)){
+   const gib=n=>(n/1073741824).toFixed(2)+' GiB';
+   screen.append(el('p',tr('Free space','可用空间')+' · '+tr('Project','项目')+' '+gib(r.disk.free_bytes)+' · '+tr('Temporary folder','临时目录')+' '+gib(r.disk.temp_free_bytes)+(r.disk.same_volume?tr(' (shared drive)','（同盘）'):'')));
+  }
   if(!current.gis)screen.append(button('Include GIS and check again','加入 GIS 并再次预检',async()=>{await save();current.gis=true;mark();await save();await showFinalReview();}));
   if(r.gis.status==='BLOCKED'&&current.gis)screen.append(button('Switch to hydraulic results and reports only','改为仅交付水力结果和报告',async()=>{await save();current.gis=false;mark();await save();await showFinalReview();}));
  }

@@ -314,6 +314,9 @@ def build(data, plots, folder, language='en', detail='full', details=None):
               '这些用户提供的原生文本已与本次几何、水位／能量线及独立首组输出交叉核对。文本自身无运行哈希，正确选择运行仍依赖用户。本次未重新求解；空白仍为未取得，四舍五入孔组流量合计不能证明道路越流为零。')
         table(d,['Profile','Group','Q cfs','V US ft/s','V DS ft/s','Control'],[[r['profile'],r['native_group'],num(r['flow_cfs']),num(r['inlet_velocity_fts']),num(r['outlet_velocity_fts']),r['control']] for r in supplement['rows']],[.8,1.2,1.1,1.1,1.1,1.4])
         p('Warning coverage: '+supplement['warning_scope'],'警告覆盖范围：'+supplement['warning_scope'])
+        if supplement.get('schema')=='native_supplement_2':
+            p('Open Evidence/NativeSupplement/bundle.json in the complete package for each group, profile, native field, source table and independent cross-check. A native blank carries no numeric value.',
+              '完整包的 Evidence/NativeSupplement/bundle.json 按孔组、工况和字段记录原生表来源及独立核对方式。原生空白字段保留为缺值。')
         if supplement.get('display_differences'):
             p('The following native display values differ from machine output by more than half a 0.01 display unit. They remain OPEN QA items, not passed comparisons. Both values are retained; differences larger than one display unit or blank/value conflicts prevent automatic import.',
               '以下原生显示值与机器输出的差异超过 0.01 显示单位的一半，保留为未关闭 QA 项，不记为核对通过。两个数值均保留；超过一个显示单位或空白／有值冲突会阻止自动导入。')

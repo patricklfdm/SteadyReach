@@ -37,6 +37,11 @@ class RunReadinessTests(TestCase):
         self.assertEqual(list(self.root.iterdir()),[self.root/'terrain.tif'])
 
     def test_gis_block_does_not_claim_solver_failure(self):
+        with patch('ras_workflow.native_session.export_desktop',return_value='UNAVAILABLE'):
+            result=self.check()
+        self.assertEqual(result['export_desktop'],'UNAVAILABLE')
+        self.assertEqual(result['solver']['status'],'CHECKED')
+        self.assertIn('temp_free_bytes',result['disk'])
         self.geometry['horizontal_crs']='EPSG:32610'
         result=self.check()
         self.assertEqual(result['solver']['status'],'CHECKED')

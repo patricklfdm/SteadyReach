@@ -26,6 +26,7 @@ async function openSupport(){
  const help={
   EDITION_MISMATCH:['Reopen the selected edition and match the returned material to its current fingerprint before applying.','重新打开选定版本，核对回传资料与当前指纹后再采用。'],
   EXPORT_TIMEOUT:['Open Reports and maps and retry the export from the saved hydraulic result.','打开“报告与地图”，从已有水力结果重试导出。'],
+  DESKTOP_UNAVAILABLE:['Reconnect the unlocked Windows session and retry native table export for this run.','重连已解锁的 Windows 会话，重试本次运行的原生表格导出。'],
   EXPORT_FAILED:['Check the report converter, map renderer and file locks, then retry the failed export.','检查转换器、制图程序和文件占用，再重试失败的导出。'],
   LOW_SPACE:['Inspect project storage and free space on the working drive before retrying.','检查项目存储和工作盘可用空间，再重试。'],
   INPUT_EVIDENCE:['Open the input decision list and check the affected source or measurement.','打开待判断参数清单，核对受影响原件或测量。'],
@@ -42,7 +43,7 @@ async function openSupport(){
    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    notify(tr('Support file downloaded.','诊断文件已下载。'),false,'success');
   }));
- if(current.results&&['EXPORT_TIMEOUT','EXPORT_FAILED'].includes(data.record.incident)){
+ if(current.results&&['EXPORT_TIMEOUT','EXPORT_FAILED','DESKTOP_UNAVAILABLE'].includes(data.record.incident)){
   panel.append(button('Open reports and maps','打开报告与地图',()=>{
    const tab=document.getElementById('result-tab-delivery');if(tab){tab.click();tab.focus();}
   }));

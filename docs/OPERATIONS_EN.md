@@ -4,6 +4,10 @@
 
 ## Estimate disk space before a batch
 
+The final parameter check lists free space on the project and Windows temporary volumes. On a shared volume it adds two final terrain crops and one working crop at their uncompressed sizes. Allow additional space for imagery, PDFs and solver outputs. Reconnect an unlocked desktop to retry native table export on the saved run. After a PDF timeout regenerate reports and delivery from that edition and check its run identifier.
+
+The native supplement binds each culvert table field to its original export. A field can be blank, read from the table, cross-checked against HDF or first-group controller data, or flagged for a display difference. Full warning coverage has its own scope and export source.
+
 On a completed edition, open **Storage and recovery by edition → Inspect edition storage**. Enter the archive directory, expand **Estimate space for similar runs**, enter the number of comparable editions and select **Estimate peak space**. The result shows the working-volume peak, archive allowance, restore reserve and shortage on each drive. The estimate allows one retained copy per edition, one temporary copy for serial work and one restore. For larger terrain, choose a larger representative edition.
 
 Before starting the fixed 26-job P10 acceptance run, the launcher writes `capacity.json`. It budgets the measured 7,147,333,505-byte working peak, 66,153,326 bytes of archives and 18,061,750 bytes to restore one edition. On a shared volume all three are added. If space is insufficient, `release.json` records `LOW_SPACE` and zero started jobs. Free space or choose another archive drive, then retry. An interrupted restore can resume from the same registered archive.

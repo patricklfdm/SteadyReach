@@ -4,6 +4,31 @@ from ctypes import wintypes as wt
 from contextlib import contextmanager
 
 
+def export_desktop():
+    """Read the input desktop identity without switching or opening an application."""
+    if not hasattr(ctypes,'WinDLL'):
+        return 'UNKNOWN'
+    user=ctypes.WinDLL('user32',use_last_error=True)
+    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+    user.OpenInputDesktop.argtypes=[wt.DWORD,wt.BOOL,wt.DWORD]
+    user.OpenInputDesktop.restype=wt.HANDLE
+    user.GetThreadDesktop.argtypes=[wt.DWORD]
+    user.GetThreadDesktop.restype=wt.HANDLE
+    user.GetUserObjectInformationW.argtypes=[wt.HANDLE,ctypes.c_int,wt.LPVOID,wt.DWORD,ctypes.POINTER(wt.DWORD)]
+    user.CloseDesktop.argtypes=[wt.HANDLE]
+    active=user.OpenInputDesktop(0,False,1)
+    if not active:
+        return 'UNAVAILABLE'
+    try:
+        def name(handle):
+            buf=ctypes.create_unicode_buffer(256);needed=wt.DWORD()
+            return buf.value.casefold() if user.GetUserObjectInformationW(handle,2,buf,ctypes.sizeof(buf),ctypes.byref(needed)) else None
+        current=user.GetThreadDesktop(kernel.GetCurrentThreadId())
+        return 'AVAILABLE' if name(active)==name(current)=='default' else 'UNAVAILABLE'
+    finally:
+        user.CloseDesktop(active)
+
+
 def ras_processes():
     # Toolhelp lists executable names without opening unrelated processes.
     class Entry(ctypes.Structure):
