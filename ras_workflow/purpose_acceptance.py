@@ -147,11 +147,15 @@ def evaluate(summary, events=(), comparison=None, studies=()):
             add('missing','Specify field geometry evidence or a held-out stage event and error limit for review.',
                 '请为工程复核指定场地几何资料要求，或约定独立实测水位事件及误差。')
         if scope.get('delivery_template') and purpose == 'review':
-            if scope['delivery_template'] == 'between_bridges_v1' and 'max_residual_ft' not in rules and not any(r['role']=='holdout' for r in planned):
+            if scope['delivery_template'] == 'between_bridges_v1' and not any(r['role']=='holdout' for r in planned):
                 tool='observations'
-                add('missing','Register an independent interior stage and its project tolerance.',
-                    '请登记独立河段内点水位及项目约定容差。')
+                add('missing','Before solving, register the independent interior station, event, flow profile and stage tolerance.',
+                    '请在求解前登记独立内点断面、事件、流量工况和水位容差。')
             if scope['delivery_template'] == 'between_bridges_v1':
+                if not rules.get('site_geometry') and not (summary.get('configuration',{}).get('acceptance_geometry') or {}).get('documented'):
+                    tool='field-feedback'
+                    add('missing','Supply the surveyed channel bed on the model datum for this reach.',
+                        '请补该河段同模型基准的水下实测断面。')
                 tool = 'sensitivity'
                 required = {'mixed': ('upstream', 'downstream'), 'subcritical': ('downstream',),
                             'supercritical': ('upstream',)}.get(hyd.get('flow_regime'))

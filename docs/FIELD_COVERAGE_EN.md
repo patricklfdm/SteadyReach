@@ -1,5 +1,7 @@
 # Reading field coverage
 
+To replay the two crossing records below, download both original PDFs and run `python scripts/published_crossings.py --mercer originalA.pdf --wisconsin originalB.pdf`. The check verifies the files and distinguishes direct measurement, prescribed stage and reconstruction. The 319 cfs (71%) over the Wisconsin site 8 road is a reconstructed value. Its pipe arch is outside the circular and box opening scope.
+
 Open the first survey action on the results page. The numbered measurements explain which decision each return can change. For a crossing, the same request can carry invert elevations and missing road-crest profiles. Return only the measured rows, retain the supplied station axis, and attach a changed alignment for separate review. For a river, the first request locates the event outlet or the floodplain opening. Check the affected inputs in the revision before calculating.
 
 The edition brief lists the modeled profile, discharge, station, event and water-level comparison in the result, reports and handoff. Register the intended use and tolerance before calculation. For independent validation, reserve an interior observation. The absolute error plus documented vertical uncertainty must fit the tolerance. Outlet levels used as boundary inputs and events used for calibration have separate roles.
