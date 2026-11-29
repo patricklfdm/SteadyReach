@@ -259,11 +259,11 @@ function renderRevisionComparison(parent,comparison){
    if(geometry.unverified_bank_pairs)box.append(el('p',geometry.unverified_bank_pairs+tr(' bank pairs lack comparable map positions.',' 组岸站缺少可核验的平面位置对应。'),'warning'));
  }else box.append(el('p',tr('Input/location correspondence is unavailable: ','输入／位置对应尚不可用：')+(context?.error||tr('No sealed geometry snapshots.','缺少封存几何快照。')),'warning'));
  if(comparison.overbank_changes){
-  const group=details(box,'Q100 left and right floodplain flow shares','Q100 左右漫滩流量占比变化');
+  const group=details(box,'Left and right floodplain flow shares by profile','各工况左右漫滩流量占比变化');
   const share=comparison.overbank_changes;
   if(share.rows.length){
    const pair=values=>values.map(v=>v.toFixed(2)).join(' / ');
-   table(group,['RS',tr('Previous L / R (%)','上次 左／右（%）'),tr('Current L / R (%)','本次 左／右（%）'),tr('Change (percentage points)','变化（百分点）')],share.rows.map(r=>[r.station,pair(r.previous_percent),pair(r.current_percent),pair(r.delta_points)]));
+   table(group,[tr('Profile','工况'),'RS',tr('Previous L / R (%)','上次 左／右（%）'),tr('Current L / R (%)','本次 左／右（%）'),tr('Change (percentage points)','变化（百分点）')],share.rows.map(r=>[r.profile||'Q100',r.station,pair(r.previous_percent),pair(r.current_percent),pair(r.delta_points)]));
   }else group.append(el('p',tr('No comparable native shares at verified common centers.','相同中心位置缺少可比较的原生漫滩流量占比。'),'muted'));
  }
  const labels={upstream_wse_ft:tr('Upstream WSE (ft)','上游水位（ft）'),downstream_wse_ft:tr('Downstream WSE (ft)','下游水位（ft）'),

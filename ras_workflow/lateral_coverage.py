@@ -14,7 +14,7 @@ SIGNIFICANT_SHARE = .20
 SHARE_CHANGE = .15
 
 
-def hydraulic_context(summary):
+def hydraulic_context(summary, profile_name='Q100'):
     h=summary['hydraulics']
     if not intact([h['raw_hdf']]):
         raise ValueError('The parent result HDF changed')
@@ -22,10 +22,14 @@ def hydraulic_context(summary):
         block=file[BASE+'/Cross Sections'];extra=block.get('Additional Variables')
         if extra is None or any(key not in extra for key in ('Flow Left OB','Flow Right OB')):
             return {}
-        ids=[float(x['RS'].decode()) for x in file['Geometry/Cross Sections/Attributes']]
-        # Keep the comparison within the same actual profile.
-        profile=next((i for i,row in enumerate(h['profiles']) if row['profile_id'].lower()=='q100'),None)
+        ids=[float(x['Station'].decode()) for x in file['Results/Steady/Output/Geometry Info/Cross Section Attributes']]
+        names=[s.decode().strip() for s in file[BASE+'/Profile Names']]
+        profile=next((i for i,name in enumerate(names) if name==profile_name),None)
         if profile is None:return {}
+        if len(set(ids))!=len(ids) or len(set(names))!=len(names) or any(
+                table.shape!=(len(names),len(ids)) for table in (
+                    block['Flow'],block['Water Surface'],extra['Flow Left OB'],extra['Flow Right OB'])):
+            raise ValueError('Native floodplain tables do not match the profile and station inventory')
         flow=block['Flow'][profile];levels=block['Water Surface'][profile]
         left=extra['Flow Left OB'][profile];right=extra['Flow Right OB'][profile]
         return {rs:(float(z),float(l/q),float(r/q)) for rs,z,q,l,r in zip(ids,levels,flow,left,right)

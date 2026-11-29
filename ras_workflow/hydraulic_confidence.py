@@ -59,7 +59,7 @@ def assess(summary,sections,events,diagnostics=None,studies=(),revision=None):
         issues[item['profile'],rs].append(item['code'])
     changes={(r['profile'],station_key(r['station'])):r['change'] for r in (revision or {}).get('cross_sections',[])
              if r.get('location_status')=='SAME_CENTER'}
-    shares={station_key(r['station']):r['delta_points'] for r in ((revision or {}).get('overbank_changes') or {}).get('rows',[])}
+    shares={(r.get('profile','Q100'),station_key(r['station'])):r['delta_points'] for r in ((revision or {}).get('overbank_changes') or {}).get('rows',[])}
     profiles=[]
     for profile in hyd['profiles']:
         name=profile['profile_id'];points=[]
@@ -74,7 +74,7 @@ def assess(summary,sections,events,diagnostics=None,studies=(),revision=None):
             observed=[r for r in matches if r['count']]
             wet=[side for side,z in [('L',section['elevation_ft'][0]),('R',section['elevation_ft'][-1])] if native['wse_ft']>z]
             signals=sorted(set(issues.get((name,rs),[])))
-            redistribute=shares.get(rs) if name.lower()=='q100' else None
+            redistribute=shares.get((name,rs))
             change=changes.get((name,rs))
             exceeded=any(r['state']=='EXCEEDED' for r in matches)
             if redistribute and any(finite(d) and abs(d)>=100*SHARE_CHANGE for d in redistribute):

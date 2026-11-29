@@ -41,16 +41,16 @@ def investigation(review, overbanks):
             zh=f"{r['profile']} · RS {rs} {'左' if side=='left' else '右'}端。修改后断面是否包住水流？两版各自端点的水深为 {values}。请在地形与航片核对连续过流路径。仍有疑义时，先补测该侧从河岸到高地的横断面，再决定是否延伸。"))
     shares=[(abs(change),r,i) for r in (overbanks or {}).get('rows',[])
             for i,change in enumerate(r['delta_points']) if change]
-    if shares:
-        _,r,i=max(shares,key=lambda v:v[0])
+    for profile in sorted({r.get('profile','Q100') for _,r,_ in shares}):
+        _,r,i=max((v for v in shares if v[1].get('profile','Q100')==profile),key=lambda v:v[0])
         side=['left','right'][i]
         facts=f"{r['previous_percent'][i]:.2f}% → {r['current_percent'][i]:.2f}%"
         delta=review.get('warning_delta')
         note_en=f" Native warning count fell by {-delta}." if delta is not None and delta<0 else ''
         note_zh=f"原生警告减少 {-delta} 条。" if note_en else ''
-        result.append(dict(kind='overbank_share',profile='Q100',station=r['station'],side=side,
-            en=f"Q100 · RS {r['station']} {side} overbank share {facts}."+note_en+" Trace the floodplain path between adjacent sections and check banks and road openings. If continuity remains uncertain, retain the reference geometry and request surveyed sections before editing conveyance again.",
-            zh=f"Q100 · RS {r['station']} {'左' if i==0 else '右'}滩流量占比 {facts}。"+note_zh+"沿相邻断面核查漫滩连通、岸站和道路开口。若仍无法确认，保留参考几何，先补测断面再调整过流范围。"))
+        result.append(dict(kind='overbank_share',profile=profile,station=r['station'],side=side,
+            en=f"{profile} · RS {r['station']} {side} overbank share {facts}."+note_en+" Trace the floodplain path between adjacent sections and check banks and road openings. If continuity remains uncertain, retain the reference geometry and request surveyed sections before editing conveyance again.",
+            zh=f"{profile} · RS {r['station']} {'左' if i==0 else '右'}滩流量占比 {facts}。"+note_zh+"沿相邻断面核查漫滩连通、岸站和道路开口。若仍无法确认，保留参考几何，先补测断面再调整过流范围。"))
     return result
 
 

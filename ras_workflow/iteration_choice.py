@@ -68,10 +68,8 @@ def save_choice(key, body):
     if not isinstance(reason,str) or len(reason)>500:
         raise ValueError('Use up to 500 characters for the selection note.')
     reason=reason.strip()
-    advice=None
-    if (read(ROOT/summary['path']).get('hydraulics') or {}).get('model_type')=='river':
-        from .edition_advice import for_model
-        advice=for_model(model,comparison)
+    from .edition_advice import for_model
+    advice=for_model(model,comparison,read(ROOT/summary['path']))
     if body.get('advice_token') is not None and (advice or {}).get('token')!=body['advice_token']:
         raise ValueError('Trial evidence changed. Reopen the edition choice. / 试算依据已变化，请重新打开选版。')
     unchanged = (prior.get('choice')==choice and prior.get('selected')==selected and prior.get('reason','')==reason

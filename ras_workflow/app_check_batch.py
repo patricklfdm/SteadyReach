@@ -353,6 +353,10 @@ def execute(key):
             question_path=path.parent/'question.json'
             save(question_path,dict(plan=active['plan'],review=active['review'],baseline=model['summary'],
                                     execution=journal['steps']['sensitivity'],answer=journal['question_result']))
+            old_question=model.get('latest_question')
+            if old_question and old_question['path']!=item(question_path)['path']:
+                history=model.setdefault('prior_questions',[])
+                if old_question not in history:history.append(old_question)
             model['latest_question']=item(question_path)
             core.persist(model)
         core.regenerate(key, 'delivery')
@@ -413,10 +417,14 @@ def reported_question(summary_path, summary, studies):
     if not (folder/'app.json').is_file():return None,[]
     model=read(folder/'app.json');entry=model.get('latest_question')
     if not entry or model.get('summary')!=item(summary_path):return None,[]
+    return verify_question(entry,model['summary'],summary_path,summary,studies)
+
+
+def verify_question(entry,baseline,summary_path,summary,studies):
     if not intact([entry]):raise ValueError('Bounded investigation receipt changed')
     q=read(ROOT/entry['path'])
     refs=[entry,q['plan'],q['review']]
-    if q['baseline']!=model['summary'] or not intact(refs):raise ValueError('Bounded investigation belongs to different inputs')
+    if q['baseline']!=baseline or not intact(refs):raise ValueError('Bounded investigation belongs to different inputs')
     plan=read(ROOT/q['plan']['path']);review=read(ROOT/q['review']['path'])
     if plan['baseline']!=q['baseline'] or review['plan']!=q['plan'] or review.get('confirmed') is not True:
         raise ValueError('Restore the confirmed investigation plan')

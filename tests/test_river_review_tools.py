@@ -127,7 +127,8 @@ class ReviewTests(unittest.TestCase):
     def test_native_floodplain_shares_only_compared_at_common_centers(self):
         values=[{10.:(12.,.5,.2),5.:(8.,.4,.2)},{10.:(13.,.6,0.),5.:(9.,.6,.1)}]
         with patch('ras_workflow.lateral_coverage.hydraulic_context',side_effect=values):
-            rows=overbank_changes({},{},{'10':dict(location_status='SAME_CENTER'),'5':dict(location_status='MOVED')})['rows']
+            summary=dict(hydraulics=dict(profiles=[dict(profile_id='Q100',flow_cfs=500.)]))
+            rows=overbank_changes(summary,summary,{'10':dict(location_status='SAME_CENTER'),'5':dict(location_status='MOVED')})['rows']
         self.assertEqual(len(rows),1)
         np.testing.assert_allclose(rows[0]['delta_points'],[10,-20])
 

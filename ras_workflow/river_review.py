@@ -74,18 +74,31 @@ def response(studies, threshold=None):
 
 def overbank_changes(previous, current, locations):
     from .lateral_coverage import hydraulic_context
-    try:
-        before, after = hydraulic_context(previous), hydraulic_context(current)
-    except (KeyError, OSError, ValueError) as error:
-        return dict(status='UNAVAILABLE', reason=str(error), rows=[])
     comparisons = []
-    for rs in sorted(before.keys() & after.keys(), reverse=True):
-        if locations.get(station_key(rs), {}).get('location_status') != 'SAME_CENTER':
+    unavailable = []
+    def flows(summary):
+        return {p['profile_id']:p['flow_cfs'] for p in summary['hydraulics']['profiles']}
+    old_flows, new_flows = flows(previous), flows(current)
+    for name in sorted(old_flows.keys() | new_flows.keys()):
+        if name not in old_flows or name not in new_flows or old_flows[name] != new_flows[name]:
+            unavailable.append(dict(profile=name,reason='FLOW_OR_EVENT_MISMATCH'))
             continue
-        old, new = before[rs], after[rs]
-        comparisons.append(dict(station=rs, previous_percent=[100*v for v in old[1:]],
-            current_percent=[100*v for v in new[1:]], delta_points=[100*(y-x) for x,y in zip(old[1:],new[1:])]))
-    return dict(status='AVAILABLE' if comparisons else 'NO_MATCHED_NATIVE_Q100_SHARES', rows=comparisons)
+        try:
+            before, after = hydraulic_context(previous,name), hydraulic_context(current,name)
+        except (OSError, ValueError, KeyError) as error:
+            unavailable.append(dict(profile=name,reason='NATIVE_TABLE_UNAVAILABLE',detail=str(error)))
+            continue
+        if not before or not after:
+            unavailable.append(dict(profile=name,reason='NATIVE_TABLE_UNAVAILABLE'))
+            continue
+        for rs in sorted(before.keys() | after.keys(), reverse=True):
+            if rs not in before or rs not in after or locations.get(station_key(rs), {}).get('location_status') != 'SAME_CENTER':
+                unavailable.append(dict(profile=name,station=rs,reason='UNMATCHED_SECTION'))
+                continue
+            old, new = before[rs], after[rs]
+            comparisons.append(dict(profile=name,station=rs, previous_percent=[100*v for v in old[1:]],
+                current_percent=[100*v for v in new[1:]], delta_points=[100*(y-x) for x,y in zip(old[1:],new[1:])]))
+    return dict(status='AVAILABLE' if comparisons else 'UNAVAILABLE', rows=comparisons,unavailable=unavailable)
 
 
 def local_problems(actions, stations):

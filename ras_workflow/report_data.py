@@ -165,6 +165,8 @@ def collect(summary_path, comparisons=()):
     steps=site_steps(s['configuration'].get('production_scope') or {},reviewed_events,studies) if h.get('model_type')=='river' else []
     from .edition_brief import build as edition_brief
     brief=edition_brief(s,purpose_decision,reviewed_events,steps,revision,studies,question)
+    if brief.get('edition_advice'):
+        sources.extend(brief['edition_advice']['sources'])
     if brief.get('selected_advice'):
         sources.extend(brief['selected_advice']['sources'])
     for row in brief['rows']:

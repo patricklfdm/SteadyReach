@@ -39,19 +39,20 @@ def boundary_rows(question,studies):
     return rows
 
 
-def paired_split(summary, comparison):
+def paired_split(summary, comparison, finding=None):
     if not comparison or comparison.get('status') != 'COMPARISON_NOT_ACCEPTANCE':
         return None
     review = comparison.get('review') or {}
     if review.get('field_regression') or review.get('field_regression_error'):
         return None
-    finding = next((r for r in review.get('investigation',[]) if r.get('kind')=='overbank_share'),None)
+    finding = finding or next((r for r in review.get('investigation',[]) if r.get('kind')=='overbank_share'),None)
     if not finding:
         return None
     profile,rs,side = (finding[k] for k in ('profile','station','side'))
     water = next((r for r in comparison.get('cross_sections',[]) if r['profile']==profile
                   and float(r['station'])==rs and r['location_status']=='SAME_CENTER'),None)
-    splits = next((r for r in (comparison.get('overbank_changes') or {}).get('rows',[]) if r['station']==rs),None)
+    splits = next((r for r in (comparison.get('overbank_changes') or {}).get('rows',[])
+                   if r['station']==rs and r.get('profile','Q100')==profile),None)
     if not water or not splits:
         return None
     parent = comparison['parent']['summary']
@@ -80,9 +81,27 @@ def paired_split(summary, comparison):
 
 
 def build(summary, comparison=None, question=None,studies=()):
-    split = paired_split(summary,comparison)
+    model_type=summary['hydraulics'].get('model_type') or (summary.get('configuration') or {}).get('model_type')
+    if model_type=='culvert':
+        if not comparison or not summary.get('configuration',{}).get('revision_origin'):
+            return None
+        from .crossing_choice import guidance
+        choice, rows = guidance(summary, comparison)
+        hyd = summary['hydraulics']
+        sources = [v for v in (hyd.get('raw_hdf'),hyd.get('raw_controller')) if v]
+        sources.extend(comparison.get('sources',[]))
+        evidence = dict(run=hyd['run_id'], choice=choice, rows=rows,
+                        sources=list({s['path']:s for s in sources}.values()))
+        return dict(evidence,token=digest(evidence))
+    split = []
+    for finding in ((comparison or {}).get('review') or {}).get('investigation',[]):
+        if finding.get('kind')=='overbank_share':
+            split.extend(paired_split(summary,comparison,finding) or [])
     boundary = question if question and question.get('question')=='boundary' else None
-    if not boundary and not split:
+    from .edition_history import previous_limits, comparison_limits
+    prior_rows, prior_sources = previous_limits(summary,studies)
+    limits = comparison_limits(comparison)
+    if not boundary and not split and not prior_rows and not limits:
         return None
     run = summary['hydraulics']['run_id']
     rows = boundary_rows(boundary,studies) if boundary else []
@@ -95,6 +114,10 @@ def build(summary, comparison=None, question=None,studies=()):
         choice='wait'
         guidance=('Keep this run for diagnosis. Defer reliance on the affected stages until the boundary check is resolved.',
                   '本次计算可供诊断。边界问题解决前，暂缓采用受影响断面的水位。')
+    elif prior_rows or (limits and not split):
+        choice='wait'
+        guidance=('Keep this edition for diagnosis while the listed comparisons and prior limitations are checked.',
+                  '本版可作诊断。选用相关成果前，请核对所列比较条件及以往版本的限制。')
     elif split:
         choice='parent'
         guidance=('Retain the previous geometry as the working reference. Use the revision to investigate the floodplain flow path.',
@@ -105,24 +128,29 @@ def build(summary, comparison=None, question=None,studies=()):
                   '可将本版用于已测试的边界范围，交付时仍需满足其余用途条件。')
     if split:
         rows.extend(split)
+    rows.extend(limits)
+    rows.extend(prior_rows)
     rows.insert(0,row('Recommended working choice','建议选用版本',f'Run {run}. '+guidance[0],f'运行 {run}。'+guidance[1]))
     sources=[r for r in (summary['hydraulics'].get('raw_hdf'),summary['hydraulics'].get('raw_controller')) if r]
-    if split:
-        sources.extend(comparison['sources'])
+    if split or limits:
+        sources.extend(comparison.get('sources',[]))
+    sources.extend(prior_sources)
     if boundary:
         sources.extend(c['source'] for c in boundary['cases'])
     sources=list({r['path']:r for r in sources}.values())
-    stamp=dict(run=run,choice=choice,rows=rows,question=boundary,
+    stamp=dict(run=run,choice=choice,rows=rows,question=boundary,prior_sources=prior_sources,
                native=summary['hydraulics'].get('raw_hdf'),parent=((comparison or {}).get('parent') or {}).get('summary'))
     return dict(run=run,choice=choice,rows=rows,token=digest(stamp),sources=sources)
 
 
-def for_model(model, comparison=None):
+def for_model(model, comparison=None, summary=None):
     from .app_revision import compare
     from .app_check_batch import reported_question
     from .report_studies import collect
-    path=ROOT/model['summary']['path']; summary=read(path)
-    if (summary.get('hydraulics') or {}).get('model_type')!='river':
+    path=ROOT/model['summary']['path']
+    if summary is None:summary=read(path)
+    model_type=(summary.get('hydraulics') or {}).get('model_type') or (summary.get('configuration') or {}).get('model_type')
+    if model_type not in ('river','culvert'):
         return None
     origin=summary.get('configuration',{}).get('revision_origin')
     if not origin:

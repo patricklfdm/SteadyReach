@@ -409,7 +409,10 @@ def assess(model, path, summary, diagnostics, studies, guidance):
             result['sources'].extend(refs)
         except EVIDENCE_ERRORS as error:
             return unverified(str(error))
-    result['edition_brief']=edition_brief(summary,result['purpose_decision'],reviewed_events,result['review_steps'],comparison,studies,question)
+    try:
+        result['edition_brief']=edition_brief(summary,result['purpose_decision'],reviewed_events,result['review_steps'],comparison,studies,question)
+    except EVIDENCE_ERRORS as error:
+        return unverified(str(error))
     result['evidence_hash'] = digest({k:v for k,v in result.items() if k!='assessed_utc'})
     return result
 

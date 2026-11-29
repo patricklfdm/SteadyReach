@@ -41,6 +41,8 @@ def create_draft(parent,body,preparation_task=None,field_return=None):
         source_base=source['config_path'].parent
     from .issue_followup import active
     issue = active(parent)
+    from .edition_history import carry_forward
+    historical_limits = carry_forward(parent)
     key2=field_return['id'] if field_return else 'site_'+unique_id().lower()
     folder=core.folder(key2);folder.mkdir(parents=True)
     c=copy.deepcopy(c);g=copy.deepcopy(g)
@@ -66,6 +68,8 @@ def create_draft(parent,body,preparation_task=None,field_return=None):
     title=parent['title']+' / '+source['case_id'] if source else parent['title']
     origin=source['summary'] if source else parent['summary']
     c['revision_origin']=dict(project_id=parent['id'],summary=origin)
+    if historical_limits:
+        c['revision_origin']['hydraulic_limits']=historical_limits
     if issue:
         c['revision_origin']['issue'] = issue
         c['revision_origin']['issue_summary'] = parent['summary']
@@ -93,6 +97,7 @@ def create_draft(parent,body,preparation_task=None,field_return=None):
     m.pop('active_issue', None)
     m.pop('compiled_checkpoint',None)
     m.pop('latest_question',None)
+    m.pop('prior_questions',None)
     m.pop('latest_factor_diagnostic',None)
     m.pop('recovered_task',None)
     for field in ('summary','engine_state','active_project','latest_reports','latest_delivery','previous_delivery','run_confirmation','pending_review','task','run_scenario','exports_need_refresh','pending_study','active_study','latest_study','latest_spacing','latest_coverage','latest_coverage_exports','automatic_preparation','automatic_options','exit_code','sensitivity_suggestions','latest_reports_binding','pending_check_batch','active_check_batch','latest_check_batch','automatic_next_review',
@@ -144,14 +149,15 @@ def compare(m,summary):
         return {station_id(raw):raw for raw in values}
     input_context=collect(old,summary)
     locations={r['station']:r for r in input_context.get('geometry',{}).get('sections',[])}
-    a={p['profile_id']:p for p in previous['profiles']};rows=[];sections=[];profiles=[]
+    a={p['profile_id']:p for p in previous['profiles']};rows=[];sections=[];profiles=[];different_flows=[]
     metrics=('upstream_wse_ft','downstream_wse_ft','max_channel_velocity_fts','max_channel_froude') if current.get('model_type')=='river' else (
         'headwater_wse_ft','tailwater_wse_ft','inlet_velocity_fts','roadway_flow_software_cfs')
     for p in current['profiles']:
         prior=a.get(p['profile_id'])
         if not prior:continue
         if p['flow_cfs']!=prior['flow_cfs']:
-            return dict(status='COMPARISON_INCOMPATIBLE',rows=[],error='Matched profiles have different discharges')
+            different_flows.append(p['profile_id'])
+            continue
         for field in metrics:
             x=prior.get('metrics',{}).get(field);y=p.get('metrics',{}).get(field)
             location_key={'upstream_wse_ft':'headwater_rs','headwater_wse_ft':'headwater_rs',
@@ -188,14 +194,15 @@ def compare(m,summary):
             added_stations=[rs for k,rs in new_ids.items() if k not in old_ids],removed_stations=[rs for k,rs in old_ids.items() if k not in new_ids],
             exceeds_review_threshold=bool(maximum and abs(maximum['change'])>THRESHOLDS['sensitivity_hw_ft'])))
     if not profiles:
-        return dict(status='COMPARISON_INCOMPATIBLE',rows=[],error='No matching profiles')
+        return dict(status='COMPARISON_INCOMPATIBLE',rows=[],error='Matched profiles have different discharges' if different_flows else 'No matching profiles')
     from .river_review import overbank_changes
     overbanks = overbank_changes(old,summary,locations) if current.get('model_type')=='river' else None
     diagnostics=dict(previous=_diagnostic_summary(old),current=_diagnostic_summary(summary))
     from .revision_review import interpret,metric_rows
-    review=interpret(diagnostics,profiles,old_water.keys()==new_water.keys(),THRESHOLDS['sensitivity_hw_ft'])
+    review=interpret(diagnostics,profiles,not different_flows and old_water.keys()==new_water.keys(),THRESHOLDS['sensitivity_hw_ft'])
     from .revision_endpoints import summary as endpoint_summary
-    review['endpoints']=endpoint_summary(previous,current,locations,old_water,new_water)
+    review['endpoints']=endpoint_summary(previous,current,locations,
+        {k:v for k,v in old_water.items() if k not in different_flows},{k:v for k,v in new_water.items() if k not in different_flows})
     from .revision_review import investigation
     review['investigation']=investigation(review,overbanks)
     review['metrics']=metric_rows(rows)
