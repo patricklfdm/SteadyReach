@@ -49,3 +49,11 @@ python examples/field_checks/event_replay.py score status/event_trial
 * **圆涵。** 两个较高流量的管内水深偏差为 −0.071 和 +0.078 ft，均在预定 0.15 ft 数值门槛内。水深测量综合精度待补。附录含上下游断面和水面剖面图；核验整处涵洞仍需将同期水位、进出流断面及路面控制线联测到一致基准。核验道路分流还需独立分股流量。该历史圆管已于 2001 年更换。[作者报告附录 A-22 至 A-25](https://h2odesigns.com/wp-content/uploads/2014/11/NMFS_Final_Report_and_Appendices2004.pdf)
 
 两项数值门槛仅适用于这次历史重放。工程采用还须满足测量精度、地形覆盖和具体用途条件。
+
+## 重放逐岸与涵洞分项核查
+
+在已完成同年断面试算评分的副本中运行以下命令，路径替换为原始 PDF。程序核验冻结输入和原生结果，生成 16 行逐岸表和涵洞分项核查记录。保留原始评分和历史资料版本。详见[实测覆盖指南](../../docs/FIELD_COVERAGE_CN.md)。
+
+```powershell
+.\.venv\Scripts\python.exe examples/field_checks/coverage_replay.py status/events C:\Survey\EastForkBed1980.pdf C:\Survey\Mercer.pdf C:\Survey\Wisconsin.pdf status/field_coverage
+```

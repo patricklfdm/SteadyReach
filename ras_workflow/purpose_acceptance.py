@@ -253,11 +253,22 @@ def evaluate(summary, events=(), comparison=None, studies=(), quantity_check=Non
             rows[-1]['field_check']=dict(rs=result['rs'],profile=result['profile'],residual_ft=result['residual_ft'],limit_ft=result['tolerance_ft'])
     target=scope.get('delivery_quantity')
     quantity_rows=[]
+    banks={}
+    if target in ('river_stage','overbank_split') and hyd.get('unit')=='international ft' and hyd.get('raw_hdf') and hyd.get('raw_controller'):
+        from .bank_coverage import sides
+        try:banks=sides(hyd)
+        except (KeyError,IndexError,OSError,ValueError,TypeError):pass
     if target:
         from .delivery_quantity import assessment
         for p in hyd.get('profiles',[]):
             if p.get('profile_id') not in computed:continue
             quantity=assessment(target,summary,p,planned,limits,studies,quantity_check)
+            if target in ('river_stage','overbank_split') and quantity['state']=='met':
+                checked=banks.get(p['profile_id'])
+                if not checked or any(r['status']!='DRY' for r in checked):
+                    quantity['state']='missing'
+                    quantity['en']+=' Confirm both floodplain limits before adopting this result.'
+                    quantity['zh']+=' 采用本结果前请先核实两岸漫滩覆盖。'
             quantity_rows.append(quantity)
             if target in ('river_stage','headwater'):
                 tool='rescore-stages' if any(r['role']=='holdout' and r['profile']==p['profile_id'] for r in planned) else 'revision'
@@ -273,8 +284,8 @@ def evaluate(summary, events=(), comparison=None, studies=(), quantity_check=Non
     allowed=PURPOSE[purpose]
     localized=any(r.get('stations') or r.get('excluded') or r.get('control_stations') for r in use_rows)
     from .evidence_extent import build
-    evidence=build(summary,dict(purpose=purpose,criteria=rules),planned)
-    return dict(state=state,purpose=purpose,criteria=rules,rows=rows,use_limits=use_rows,evidence_extent=evidence+quantity_rows,
+    evidence=build(summary,dict(purpose=purpose,criteria=rules),planned,quantity_rows,banks)
+    return dict(state=state,purpose=purpose,criteria=rules,rows=rows,use_limits=use_rows,evidence_extent=evidence,
                 en=labels[state][0]+' · '+allowed[0]+(' · See the station-specific limits.' if localized else ''),
                 zh=labels[state][1]+' · '+allowed[1]+(' · 请按断面适用范围引用。' if localized else ''),
                 note_en='Apply the hydraulic QA limitations and verify the matching packages before release. Open items may be shared for diagnostic review.',

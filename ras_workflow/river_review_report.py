@@ -4,6 +4,13 @@ from .river_observations import current, parse, screen
 from .study import reviewed
 
 
+def has_field_protocol(summary):
+    config=summary.get('configuration') or {}
+    scope=config.get('production_scope') or {}
+    return bool((summary.get('hydraulics') or {}).get('model_type')=='river' or
+                scope.get('delivery_quantity') or scope.get('validation_plan') or config.get('returned_observations'))
+
+
 def collect(summary_path, summary):
     from .river_comparison import comparison, native_sections
     ref=item(summary_path)

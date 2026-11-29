@@ -100,5 +100,12 @@ def assessment(target, summary, profile, planned, limits, studies, field_check=N
         else:
             label+='Independent field comparison pending. '
             caption+='独立现场核验待完成。'
-    return dict(state=state,quantity=target,profile=name,heading=dict(en='Selected delivery quantity',zh='所选交付量'),
+    details={}
+    if field_check and field_check['kind']==target and field_check['profile']==name:
+        for k in ('event','date','location','observed_wet','modeled_cfs','total_method','source'):
+            if field_check.get(k) is not None:details[k]=field_check[k]
+        location=field_check.get('location') or {}
+        where=' · '.join(str(x) for x in (field_check.get('event'),field_check.get('date'),('RS '+str(location['rs'])) if 'rs' in location else None) if x)
+        label+=where+' · ';caption+=where+' · '
+    return dict(**details,state=state,quantity=target,profile=name,heading=dict(en='Selected delivery quantity',zh='所选交付量'),
                 en=label+need_en,zh=caption+need_zh)

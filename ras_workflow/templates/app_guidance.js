@@ -350,6 +350,10 @@ function showResultAssessment(overview,a,box=overview){
     const evidence=details(brief,'Run evidence and remaining conditions','本版依据和其他条件');
     const rest=el('dl');evidence.append(rest);
     for(const item of a.edition_brief.rows.slice(count))rest.append(el('dt',label(item.heading)),el('dd',label(item)));
+    for(const row of a.edition_brief.rows.filter(r=>r.quantity==='bank_coverage' && r.worksheet)){
+     const link=el('a',tr('Download bank endpoint checks','下载逐岸端点核查表')+' · '+row.profile);
+     link.download='bank-endpoints.csv';link.href='data:text/csv;base64,'+row.worksheet;evidence.append(link);
+    }
     if(a.edition_brief.next_decision?.action)purposeAction(brief,a.edition_brief.next_decision);
     if(!current.native_review && a.level>0 && a.edition_brief.issue_token)renderIssueFollowup(brief,a);
     panel.append(el('p',tr(d.note_en,d.note_zh)));

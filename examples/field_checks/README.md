@@ -51,3 +51,11 @@ Open `score.json` for station or flow, signed error (computed minus observed), t
 * **Pipe.** The predictions had signed depth errors of −0.071 and +0.078 ft against the frozen 0.15 ft threshold. The measurement uncertainty remains unspecified. Appendix A gives approach sections and profiles in figures. A full crossing check still needs consistent survey datums connecting the geometry, event water levels and road control. A road-flow claim also needs independent split discharge. The historical pipe was replaced in 2001. [Authors’ report, appendix A-22 to A-25](https://h2odesigns.com/wp-content/uploads/2014/11/NMFS_Final_Report_and_Appendices2004.pdf)
 
 Both thresholds were selected for these replay questions. Meeting a numerical threshold leaves all independent field, coverage and intended-use conditions in effect.
+
+## Replay the side-by-side field audit
+
+After scoring the same-year event runs, execute the following in that checkout. The audit verifies the registered inputs and native results, then writes a 16-row bank worksheet and a crossing assessment. Preserve the source editions and the original score. See [Field coverage](../../docs/FIELD_COVERAGE_EN.md).
+
+```powershell
+.\.venv\Scripts\python.exe examples/field_checks/coverage_replay.py status/events C:\Survey\EastForkBed1980.pdf C:\Survey\Mercer.pdf C:\Survey\Wisconsin.pdf status/field_coverage
+```

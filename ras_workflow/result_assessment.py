@@ -254,7 +254,8 @@ def assess(model, path, summary, diagnostics, studies, guidance):
     if review.get('source'):sources.append(review['source'])
     verified_review=review['status']=='CLOSED_WITH_RECORDED_CONDITIONS'
     river={}
-    if editable and (is_river or model.get('verified_quantity_return') or model.get('scored_stage_returns')):
+    from .river_review_report import has_field_protocol
+    if editable and (is_river or has_field_protocol(summary) or model.get('verified_quantity_return') or model.get('scored_stage_returns')):
         from .river_review_report import collect
         try:
             river,refs=collect(path,summary)

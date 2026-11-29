@@ -72,7 +72,9 @@ def attach(key,body):
     else:path.write_bytes(payload)
     record=dict(summary=ref,csv=c.item(path,'returned_stage_observations'))
     history=model.setdefault('scored_stage_returns',[])
-    if record not in history:
+    changed=record not in history
+    if changed:
         history.append(record);model['exports_need_refresh']=True;model['revision']+=1
         core.persist(model,'RESCORE_OBSERVATIONS',dict(rows=len(incoming),run_id=summary['hydraulics']['run_id']))
-    return dict(run=summary['hydraulics']['run_id'],rows=len(incoming),native=summary['hydraulics']['raw_hdf'])
+    return dict(run=summary['hydraulics']['run_id'],rows=len(incoming),native=summary['hydraulics']['raw_hdf'],
+                changed=changed,solver_runs=0,exports_need_refresh=bool(model.get('exports_need_refresh')))

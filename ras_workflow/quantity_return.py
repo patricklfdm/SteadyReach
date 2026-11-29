@@ -40,7 +40,15 @@ def compare(summary,form):
     hyd=summary['hydraulics'];profiles=verified_profiles(hyd)
     p=next((v for v in hyd['profiles'] if v['profile_id']==spec['profile']),None)
     unit=form.get('unit');factor={'cfs':1.,'m3/s':1/.3048**3}.get(unit)
-    if not p or factor is None or not c.finite(form.get('total')) or abs(form['total']*factor-p['flow_cfs'])>max(.002,p['flow_cfs']*1e-7):
+    total=form.get('total')
+    basis=form.get('total_method')
+    if basis not in (None,'independent_measurement','reconstruction','unknown'):
+        raise ValueError('Identify the event discharge source / 请说明事件流量来源')
+    if target in FLOW_TARGETS and basis in ('reconstruction','unknown'):
+        raise ValueError('A numerical flow comparison requires independently measured event discharge / 数值对比须提供独立实测事件流量')
+    match_required=target!='overtopping' or (basis=='independent_measurement' and total is not None)
+    if not p or factor is None or (total is not None and (not c.finite(total) or total<0)) or (match_required and
+            (total is None or abs(total*factor-p['flow_cfs'])>max(.002,p['flow_cfs']*1e-7))):
         raise ValueError('Check the observed total flow, unit and modeled profile / 请核对实测总流量、单位与工况')
     if target=='overbank_split':
         if spec['rs'] not in {station_key(r) for r in profiles[spec['profile']]}:raise ValueError('Unmatched field section')
@@ -55,9 +63,7 @@ def compare(summary,form):
     if target=='overtopping':
         if form.get('method')!='timed_field_observation' or type(form.get('wet')) is not bool:
             raise ValueError('Use a direct dated observation of the road crest')
-        state='missing' if value is None else 'met' if (value>0)==form['wet'] else 'exceeded'
-        note=('wet','过水') if form['wet'] else ('dry','未过水')
-        en,zh='Observed road '+note[0]+'.','现场路面'+note[1]+'。'
+        state,en,zh=road_occurrence(form['wet'],value,match_required)
     else:
         if form.get('method')!='direct_discharge' or not c.finite(form.get('observed')) or not 0<=form['observed']<=form['total']:
             raise ValueError('Supply independently measured flow; reconstructed values are contextual / 请提供独立测流原件，反算值仅作背景')
@@ -70,13 +76,26 @@ def compare(summary,form):
         zh=f'实测 {form["observed"]*factor:g} cfs，门槛 {limit:g} cfs。'
         if delta is not None:en+=f' Residual {delta:+.3f} cfs.';zh+=f' 偏差 {delta:+.3f} cfs。'
     return dict(profile=spec['profile'],event=spec['event'],date=spec['date'],kind=target,role='quantity_check',
-                location=dict(rs=spec['rs']),state=state,modeled_cfs=value,en=en,zh=zh)
+                location=dict(rs=spec['rs']),state=state,modeled_cfs=value,observed_wet=form.get('wet') if target=='overtopping' else None,
+                total_method=basis,en=en,zh=zh)
+
+
+def road_occurrence(wet,native_cfs,matched_flow):
+    if type(wet) is not bool:
+        raise ValueError('A dated observation must identify a wet or dry road')
+    en='Field record: road '+('wet.' if wet else 'dry.')
+    zh='现场记录：路面'+('过水。' if wet else '未过水。')
+    if not matched_flow or not c.finite(native_cfs) or not 0<=native_cfs<1e20:
+        return 'missing',en+' Model comparison awaits independently matched flow and native road output.',zh+' 模型对比待取得独立匹配流量和原生道路输出。'
+    return ('met' if (native_cfs>0)==wet else 'exceeded'),en,zh
 
 
 def load(model,ref,summary):
     rec=model['verified_quantity_return']
     if rec['summary']!=ref or not c.intact([rec['source'],rec['form']]):raise ValueError('Restore the matching field original')
-    return compare(summary,c.read(c.ROOT/rec['form']['path'])),[rec['form'],rec['source']]
+    result=compare(summary,c.read(c.ROOT/rec['form']['path']))
+    result['source']=rec['source']
+    return result,[rec['form'],rec['source']]
 
 
 def attach(key,body):
@@ -103,4 +122,5 @@ def attach(key,body):
     if not prior:
         m['verified_quantity_return']=dict(token=token,summary=ref,form=c.item(fp),source=c.item(path,'field_original'))
         m['exports_need_refresh']=True;m['revision']+=1;core.persist(m,'VERIFY_FIELD_QUANTITY')
-    return result
+    return dict(result,run=c.read(c.ROOT/ref['path'])['hydraulics']['run_id'],solver_runs=0,
+                changed=not prior,exports_need_refresh=bool(m.get('exports_need_refresh')))

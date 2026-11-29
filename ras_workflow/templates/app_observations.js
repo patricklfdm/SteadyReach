@@ -77,7 +77,8 @@ function renderStageReturn(parent){
   const selected=file.files[0];if(!selected||selected.size>2000000)throw Error(tr('Select a CSV up to 2 MB.','请选择不超过 2 MB 的 CSV。'));
   const key=current.id,revision=current.revision,summary_hash=current.summary.sha256;
   const result=await api('rescore-stages',{id:key,revision,summary_hash,csv:await selected.text()});
-  await open(key);notify(tr('Rescored measurements','已复核观测')+' · '+result.rows+' · '+result.run);
+  await open(key);notify(tr('Measurements checked on the saved run','已使用原运行复核观测')+' · '+result.rows+' · '+result.run+
+   (result.exports_need_refresh?tr(' · Refresh packages before handoff.',' · 交接前请刷新交付包。'):''));
  }));
 }
 
@@ -88,8 +89,14 @@ function renderQuantityReturn(parent){
  box.append(el('p',[spec.event,spec.date,spec.profile,'RS '+spec.rs,spec.side,spec.tolerance_cfs&&spec.tolerance_cfs+' cfs',spec.basis].filter(Boolean).join(' · ')));
  const unit=field(box,'return-unit','Discharge unit','流量单位','cfs','select',[['cfs','cfs','cfs'],['m3/s','m³/s','m³/s']]);
  const total=field(box,'return-total','Total event discharge','实测事件总流量','','number');
- let flow,accuracy,wet;
- if(target==='overtopping')wet=field(box,'crest-wet','Condition at the road crest','事件时路面低点情况','','select',[['','Select','请选择'],['yes','Wet','过水'],['no','Dry','未过水']]);
+ if(target==='overtopping')box.append(el('p',tr('If only wet/dry was observed, leave discharge blank. The occurrence is retained and model verification waits.','仅有路面干湿记录时，实测流量可留空。现场事实会保留，模型核验继续待办。')));
+ let flow,accuracy,wet,totalMethod;
+ if(target==='overtopping'){
+  wet=field(box,'crest-wet','Condition at the road crest','事件时路面低点情况','','select',[['','Select','请选择'],['yes','Wet','过水'],['no','Dry','未过水']]);
+  totalMethod=field(box,'crest-total-method','Source of event discharge','事件总流量来源','unknown','select',[
+   ['unknown','Unknown or unavailable','未知或缺失'],['reconstruction','Hydraulic reconstruction','水力反算'],
+   ['independent_measurement','Independent measured discharge','独立实测流量']]);
+ }
  else{
   flow=field(box,'return-discharge','Measured discharge at this location','该位置实测分流量','','number');
   accuracy=field(box,'return-accuracy','Measurement uncertainty (blank if unknown)','测流不确定度（未知留空）','','number');
@@ -97,11 +104,13 @@ function renderQuantityReturn(parent){
  const file=field(box,'quantity-original','Original field record','观测原件','','file');file.accept='.csv,.pdf,.txt,.png,.jpg,.jpeg,.xlsx';
  const agreed=check(box,'This original records a direct observation at the displayed event and location.','原件载有上列事件和位置的直接现场观测。',false,()=>{});
  box.append(button('Compare with this native run','与本版原生结果对比',async()=>{
-  if(!agreed.checked||!file.files[0]||total.value===''||(wet?!wet.value:flow.value===''))throw Error(tr('Complete the observation and attach its field record.','请填写观测值、确认位置和事件，并附现场原件。'));
-  const observation={...spec,unit:unit.value,total:Number(total.value),method:wet?'timed_field_observation':'direct_discharge'};
-  if(wet)observation.wet=wet.value==='yes';else Object.assign(observation,{observed:Number(flow.value),uncertainty:accuracy.value===''?null:Number(accuracy.value)});
+  if(!agreed.checked||!file.files[0]||(!wet&&total.value==='')||(wet?!wet.value:flow.value===''))throw Error(tr('Complete the observation and attach its field record.','请填写观测值、确认位置和事件，并附现场原件。'));
+  const observation={...spec,unit:unit.value,total:total.value===''?null:Number(total.value),method:wet?'timed_field_observation':'direct_discharge'};
+  if(wet)Object.assign(observation,{wet:wet.value==='yes',total_method:totalMethod.value});
+  else Object.assign(observation,{observed:Number(flow.value),uncertainty:accuracy.value===''?null:Number(accuracy.value)});
   const key=current.id,revision=current.revision,summary_hash=current.summary.sha256;
   const [original]=await encodeFiles([file.files[0]]);
-  const r=await api('quantity-return',{id:key,revision,summary_hash,observation,original});await open(key);notify(tr(r.en,r.zh));
+  const r=await api('quantity-return',{id:key,revision,summary_hash,observation,original});await open(key);notify(tr(r.en,r.zh)+
+   (r.exports_need_refresh?tr(' Refresh packages before handoff.',' 交接前请刷新交付包。'):''));
  }));
 }

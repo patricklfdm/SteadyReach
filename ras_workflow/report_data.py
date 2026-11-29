@@ -135,7 +135,8 @@ def collect(summary_path, comparisons=()):
         from .report_studies import collect as collect_studies
         studies, study_sources = collect_studies(summary_path, s)
         sources += study_sources
-    if h.get('model_type')=='river' or s['configuration'].get('production_scope',{}).get('delivery_quantity') or s['configuration'].get('production_scope',{}).get('validation_plan'):
+    from .river_review_report import has_field_protocol
+    if has_field_protocol(s):
         from .river_review_report import collect as collect_river_checks
         river_checks,check_sources=collect_river_checks(summary_path,s)
         sources+=check_sources

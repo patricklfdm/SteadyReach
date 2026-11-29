@@ -1,0 +1,15 @@
+{
+  "publication": "USGS OFR 82-360, tables 5, 7, 9, 11. Distances in metres from the left-bank reference pin, looking downstream. Survey times are local; these are a separate occupation from the stage verification.",
+  "bed_sha256": "706c0a6994b53221c68ab6a4386ee4b8d0b2ad74f4aac0c81e99996d810cece3",
+  "datum": "NGVD29",
+  "data": [
+    {"event":"JUN12","rs":"220","page":34,"time":"17:49","left":"<0.0","right":">23.0"},
+    {"event":"JUN12","rs":"301","page":42,"time":"17:00","left":"1.0","right":">31.0"},
+    {"event":"JUN12","rs":"421","page":50,"time":"17:07","left":"0.3","right":">28.0"},
+    {"event":"JUN12","rs":"516","page":58,"time":"17:20","left":"0.0","right":">21.0"},
+    {"event":"JUN20PM","rs":"220","page":35,"time":"15:31","left":"0.5","right":"22.6"},
+    {"event":"JUN20PM","rs":"301","page":43,"time":"15:35","left":"1.1","right":"31.5"},
+    {"event":"JUN20PM","rs":"421","page":51,"time":"14:50","left":"0.3","right":">28.0"},
+    {"event":"JUN20PM","rs":"516","page":59,"time":"14:11","left":"0.3","right":">21.0"}
+  ]
+}

@@ -42,7 +42,7 @@ class FieldDeliveryTests(unittest.TestCase):
         self.form['date']='2000-01-02'
         with self.assertRaises(ValueError):self.compare()
         self.scope['delivery_quantity']='overtopping'
-        self.form.update(date=self.spec['date'],method='timed_field_observation',wet=False)
+        self.form.update(date=self.spec['date'],method='timed_field_observation',wet=False,total_method='independent_measurement')
         self.assertEqual(self.compare()['state'],'missing')
         self.p['metrics']['roadway_flow_software_cfs']=0.
         self.assertEqual(self.compare()['state'],'met')
@@ -50,6 +50,18 @@ class FieldDeliveryTests(unittest.TestCase):
         self.assertEqual(self.compare()['state'],'exceeded')
         self.scope['calibration_dates']=[self.spec['date']]
         with self.assertRaises(ValueError):self.compare()
+
+    def test_field_occurrence_can_be_recorded_before_discharge_is_known(self):
+        self.scope['delivery_quantity']='overtopping'
+        self.form.update(method='timed_field_observation',wet=True,total=None)
+        self.p['metrics']['roadway_flow_software_cfs']=5.
+        recorded=self.compare()
+        self.assertTrue(recorded['observed_wet'])
+        self.assertEqual(recorded['state'],'missing')
+        self.assertIn('road wet',recorded['en'])
+        for method in (None,'reconstruction','unknown'):
+            self.form.update(total=20.,total_method=method)
+            self.assertEqual(self.compare()['state'],'missing')
 
     def test_local_agreement_requires_geometry_and_independent_approach(self):
         self.p['metrics']['roadway_flow_software_cfs']=5.

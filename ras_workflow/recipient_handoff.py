@@ -33,6 +33,9 @@ def page(language, model, assessment, folders, receipt, pair, review, selection=
     brief = assessment.get('edition_brief') or {}
     for i,row in enumerate(brief.get('rows',[]),1):
         result.append('<p><strong>'+escape(row['heading'][language])+'</strong> · '+escape(row[language])+'</p>')
+        if row.get('quantity')=='bank_coverage' and row.get('worksheet'):
+            result.append('<p><a download="bank-endpoints.csv" href="data:text/csv;base64,'+escape(row['worksheet'])+'">'+
+                          t('Download bank endpoint checks','下载逐岸端点核查表')+' · '+escape(row['profile'])+'</a></p>')
         if i == brief.get('first_row_count'):
             if survey:
                 result.append('<p><a download="'+escape(survey['file'])+'" href="data:application/zip;base64,'+
