@@ -1,5 +1,7 @@
 # Reading field coverage
 
+Open the first survey action on the results page. The numbered measurements explain which decision each return can change. For a crossing, the same request can carry invert elevations and missing road-crest profiles. Return only the measured rows, retain the supplied station axis, and attach a changed alignment for separate review. For a river, the first request locates the event outlet or the floodplain opening. Check the affected inputs in the revision before calculating.
+
 The edition brief lists the modeled profile, discharge, station, event and water-level comparison in the result, reports and handoff. Register the intended use and tolerance before calculation. For independent validation, reserve an interior observation. The absolute error plus documented vertical uncertainty must fit the tolerance. Outlet levels used as boundary inputs and events used for calibration have separate roles.
 
 * **River water levels.** A passing station applies at the recorded event discharge and geometry. To evaluate floodplain flow partition, obtain contemporaneous branch discharge measurements at the section. A stage match alone cannot establish the flow split.

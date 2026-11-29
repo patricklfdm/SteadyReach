@@ -81,8 +81,11 @@ def build(summary, decision, events, steps=(), comparison=None, studies=(), ques
         advice_rows += origin_advice['rows']
     followup = route(next_decision)
     first, survey = first_action(next_decision, decision, summary, bool(retained))
+    from .survey_order import build as survey_order
+    priorities=survey_order(survey,summary,decision)
+    first.extend(priorities)
     return dict(run_id=h.get('run_id'), next_decision=next_decision, issue_token=digest(next_decision), followup=followup,
-                survey_task=survey, edition_advice=advice, selected_advice=origin_advice,
+                survey_task=survey, survey_priorities=priorities, edition_advice=advice, selected_advice=origin_advice,
                 first_row_count=1+len(first)+len(advice_rows)+bool(selected), rows=[
         row('Edition use', '本版用途', answer[0]+' '+decision['en'], answer[1]+decision['zh']),
         *first, *advice_rows, *([selected] if selected else []),

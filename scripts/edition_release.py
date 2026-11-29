@@ -59,7 +59,8 @@ def verify(key, selection=None):
         doc=compact(' '.join(p.text for p in Document(reports/f'Report_{code}.docx').paragraphs))
         pdf=compact(' '.join(p.extract_text() or '' for p in PdfReader(reports/f'Report_{code}.pdf').pages))
         html=compact(unescape(re.sub('<[^>]*>',' ',(folder/page).read_text('utf8'))))
-        for r in [*advice['rows'],selected]:
+        for r in [*advice['rows'],*brief.get('survey_priorities',[]),
+                  *(r for r in brief['rows'] if r.get('quantity')),selected]:
             for kind,rendered in [('DOCX',doc),('PDF',pdf),('HTML',html)]:
                 need(compact(r[lang]) in rendered,f'Missing {lang} {kind} decision: {r[lang]}')
     return dict(project=key,folder=package['folder'],pair=pair,choice=advice['choice'],rows=advice['rows'])

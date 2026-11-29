@@ -36,6 +36,10 @@ def first_action(issue, decision, summary, retained=False):
                  '先请结构测量组按涵孔组补齐尚未核实的进口、出口涵底高程。')
         effect = ('Check headwater and road overtopping after the documented controls are applied. Estimated inverts keep those results conditional.',
                   '实测涵底回传后复核涵前水位和路面漫顶；沿用估计值时，这两项结论仍有条件。')
+    elif code == 'VERIFY_ROAD_CREST':
+        survey=dict(kind='road')
+        first=(issue['en'],issue['zh'])
+        effect=('Recheck freeboard and road discharge using the surveyed crest.','按实测路面复核净空与道路越流量。')
     elif code == 'VERIFY_FLOW_PATH' and action.get('station') is not None:
         station = float(action['station'])
         side = action.get('side')

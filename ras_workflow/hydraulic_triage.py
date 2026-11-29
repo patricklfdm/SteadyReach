@@ -69,6 +69,10 @@ def recommendation(decision, steps=(), comparison=None, studies=(), summary=None
         return result('VERIFY_BARREL_INVERTS', dict(tool='invert-request'), evidence,
                       'Request each end on the model datum. Headwater and road overtopping remain conditional until the controls are checked.',
                       '按模型高程基准逐组索取进出口涵底；核实这些控制高程前，涵前水位与漫顶评价按条件性结果使用。')
+    if (hyd.get('model_type') or config.get('model_type'))=='culvert' and hyd.get('run_id') and any(k.startswith('g.structure.road.') for k in missing or ()):
+        return result('VERIFY_ROAD_CREST',dict(tool='field-feedback'),dict(en='Road crest records remain open.',zh='路面控制线原件待补。'),
+                      'Survey the road low point and crest profile before using the overtopping result.',
+                      '采用漫顶结果前须补测路面低点及控制线。')
     if outstanding and all(r['state']=='missing' and (r.get('action') or {}).get('tool')=='observations' for r in outstanding):
         row = outstanding[0]
         return result('COMPLETE_FIELD_EVIDENCE', row.get('action'), row,

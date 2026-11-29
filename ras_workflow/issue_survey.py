@@ -60,6 +60,13 @@ def issue(key, body, assessment=None):
                 pins = picks.get(end) or []
                 include(field, section, f'Group {i+1} · {end} · {group.get("name") or ""}', xy=pins[0] if len(pins)==1 else None)
         instructions += '\nRecord the inside bottom at each requested end. Record the group and survey benchmark.\n逐组记录所列端的涵内底高程及联测水准点。'
+    if task['kind'] in ('inverts','road'):
+        missing=(summary['configuration'].get('acceptance_geometry') or {}).get('crossing',{}).get('missing')
+        for field in fields:
+            if field.startswith('g.structure.road.') and (missing is None or field in missing or field.replace('elevation_ft','station_ft') in missing):
+                include(field,{},fields[field]['location'])
+        if any(k.startswith('g.structure.road.') for k in selected):
+            instructions += '\nReturn the road profile on the listed station axis. Attach a changed alignment for review.\n按列出的站距回传路面剖面；测线有变化请附原件复核。'
     elif task['kind']=='outlet':
         field = 'g.boundaries.downstream.stages_ft'
         if field not in fields:
@@ -91,5 +98,5 @@ def issue(key, body, assessment=None):
                      'Label any trial value assumed. Leave other rows blank.\n请附测量原件、日期、方法及已知精度。试算值标为 assumed，未回传的行留空。')
     manifest = dict(project=key, title=model['title'], summary=model['summary'], run_id=brief['run_id'],
                     profiles=profiles, datum=geometry['vertical_datum'], fields=list(selected), features=features,
-                    issue_token=brief['issue_token'], task=task, instructions=instructions)
+                    issue_token=brief['issue_token'], task=task, priorities=brief.get('survey_priorities',[]), instructions=instructions)
     return field_packet.pack(key,model,geometry,selected,manifest,instructions)

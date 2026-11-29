@@ -251,7 +251,7 @@ function priorityRows(assessment,comparison){
  const errors=(assessment.findings||[]).filter(f=>['OUTPUT_CONSISTENCY','EVIDENCE_GAPS','WARNING_COVERAGE'].includes(f.code));
  for(const f of errors)add(f.code,f.reason.en,f.reason.zh,f.target);
  const decision=assessment.edition_brief?.next_decision;
- if(['KEEP_REFERENCE','CHECK_FIELD_CONTROL','VERIFY_FLOW_PATH','VERIFY_OUTLET_INFLUENCE','VERIFY_BARREL_INVERTS'].includes(decision?.code)){
+ if(['KEEP_REFERENCE','CHECK_FIELD_CONTROL','VERIFY_FLOW_PATH','VERIFY_OUTLET_INFLUENCE','VERIFY_BARREL_INVERTS','VERIFY_ROAD_CREST'].includes(decision?.code)){
   add(decision.code,decision.en,decision.zh,decision.action.tool,decision.action);
  }
  if(review?.field_regression&&decision?.code!=='KEEP_REFERENCE'){const r=review.field_regression;add(r.code,r.en,r.zh,r.action.tool,r.action);}

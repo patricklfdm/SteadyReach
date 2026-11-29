@@ -12,6 +12,17 @@ from ras_workflow import app_core, common, field_packet, field_return, issue_fol
 
 
 class FirstSurveyAction(unittest.TestCase):
+    def test_priorities_depend_on_the_active_control_and_event(self):
+        from ras_workflow.survey_order import build
+        summary=dict(hydraulics=dict(run_id='test',profiles=[dict(profile_id='Q100',flow_cfs=100)]),
+                     configuration=dict(acceptance_geometry=dict(crossing=dict(missing=['g.structure.road.elevation_ft']))))
+        decision=dict(purpose='review')
+        for task,order in [(dict(kind='inverts'),['inverts','road']),(dict(kind='outlet'),['outlet','stage']),
+                           (dict(kind='opening',station=4700,side='left'),['opening','split'])]:
+            rows=build(task,summary,decision)
+            self.assertEqual([r['kind'] for r in rows],order)
+            self.assertTrue(all('Q100' in r['en'] and '100 cfs' in r['zh'] for r in rows))
+
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         for module in (app_core, common, field_packet, field_return, issue_followup, iteration_choice):
