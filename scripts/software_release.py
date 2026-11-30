@@ -143,8 +143,8 @@ def unpack(blob,destination):
                     shutil.copyfileobj(src,dst)
 
 
-def install(release,key,destination,python):
-    manifest=verify(release,key)
+def install(release,key,destination,python,require_qualification=False):
+    manifest=verify(release,key,require_qualification)
     identity=subprocess.check_output([str(python),'-I','-c',
         'import platform,struct;print(platform.python_version(),platform.system(),struct.calcsize("P")*8)'],text=True).strip()
     if identity!=manifest['python']+' Windows 64':
@@ -161,9 +161,9 @@ def install(release,key,destination,python):
         if known!=sbom['components']:
             raise ValueError('Offline dependency inventory mismatch')
         # Windows launcher scripts include their final absolute interpreter path.
+        write(stage/'INSTALL_IN_PROGRESS.json',dict(manifest_sha256=sha(release/'RELEASE.json'),status='INSTALLING'))
         stage.rename(destination)
         pending = destination/'INSTALL_IN_PROGRESS.json'
-        write(pending,dict(manifest_sha256=sha(release/'RELEASE.json'),status='INSTALLING'))
         subprocess.run([str(python),'-I','-m','venv',str(destination/'.venv')],check=True)
         executable=destination/'.venv/Scripts/python.exe'
         subprocess.run([str(executable),'-I','-m','pip','--isolated','install','--disable-pip-version-check',
@@ -176,8 +176,8 @@ def install(release,key,destination,python):
     return destination
 
 
-def verify_installation(installation,release,key):
-    manifest=verify(release,key)
+def verify_installation(installation,release,key,require_qualification=False):
+    manifest=verify(release,key,require_qualification)
     if (installation/'INSTALL_IN_PROGRESS.json').exists():
         raise ValueError('Offline installation did not finish')
     record=json.loads((installation/'INSTALLED_RELEASE.json').read_text(encoding='utf-8'))
@@ -221,7 +221,7 @@ def main():
     build_cmd.add_argument('--revision',required=True);build_cmd.add_argument('--version',required=True)
     for a in ('verify','install','component'):
         cmd=sub.add_parser(a);cmd.add_argument('--release',required=True,type=Path);cmd.add_argument('--trusted-key',required=True,type=Path)
-        if a=='verify':cmd.add_argument('--require-qualification',action='store_true')
+        if a in ('verify','install'):cmd.add_argument('--require-qualification',action='store_true')
         if a=='install':
             cmd.add_argument('--destination',required=True,type=Path);cmd.add_argument('--python',required=True,type=Path)
         if a=='component':cmd.add_argument('--name',required=True)
@@ -231,7 +231,7 @@ def main():
         print(build(args))
     elif args.action=='verify':print(verify(args.release,args.trusted_key,args.require_qualification)['git_commit'])
     elif args.action=='component':print(json.dumps(component(args.release,args.trusted_key,args.name),indent=2))
-    else:print(install(args.release,args.trusted_key,args.destination,args.python))
+    else:print(install(args.release,args.trusted_key,args.destination,args.python,args.require_qualification))
 
 
 if __name__=='__main__':

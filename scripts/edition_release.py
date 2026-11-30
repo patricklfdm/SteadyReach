@@ -108,12 +108,17 @@ def transfer(key,choice,out):
     return result
 
 
-def check_cases(fixtures,out,interrupt_after_first=False):
+def source_editions(fixtures):
     ids=read(fixtures)
     need(set(ids)=={'midway','pagosa','merced'} and len(set(ids.values()))==3,'Expected three isolated projects')
-    out.mkdir(parents=True,exist_ok=True)
     roots={key:core.model(value)['summary'] for key,value in ids.items()}
-    need(intact(list(roots.values())),'Restore the three frozen source results')
+    need(all(isinstance(r,dict) for r in roots.values()) and intact(list(roots.values())),'Restore the three frozen source results')
+    return ids,roots
+
+
+def check_cases(fixtures,out,interrupt_after_first=False):
+    ids,roots=source_editions(fixtures)
+    out.mkdir(parents=True,exist_ok=True)
     start=out/'inputs.json'
     if start.exists():need(read(start)==roots,'Different source edition in this release directory')
     else:save(start,roots)

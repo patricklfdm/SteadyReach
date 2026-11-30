@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 from .interface_style import embedded_interface_style
-from . import app_core, handoff, result_guidance, site_delivery
+from . import app_core, handoff, result_guidance
 from .common import ROOT, digest, item, lock, read, rel, safe_path
 from .delivery_pair import check, verified_member
 
@@ -152,7 +152,6 @@ def verify_transfer(destination, pages, receipt, pair):
         folder=destination/name
         if folder.resolve()!=folder or item(folder/'PACKAGE_MANIFEST.json')['sha256']!=receipt[name.lower()]['manifest']['sha256']:
             raise ValueError('Transfer manifest mismatch / 转交清单不匹配: '+name)
-        site_delivery.verify(folder)
     if check(destination/'Complete',destination/'Minimal')!=pair:
         raise ValueError('Transferred results differ from the selected edition / 转交结果与所选版本不同')
 
@@ -196,11 +195,6 @@ def export(key, body):
     if base!=folders['minimal'].parent:
         raise ValueError('The portable folders must share a parent directory')
     with lock(app_core.folder(key)/'recipient_handoff.lock'):
-        for kind,folder in folders.items():
-            try:
-                site_delivery.verify(folder)
-            except (ValueError,OSError) as exc:
-                raise ValueError(folder.name+' / '+str(exc)) from exc
         pair=check(folders['complete'],folders['minimal'])
         assessment=result_guidance.collect(key,dict(summary_hash=body['summary_hash'],include_assessment=True))['assessment']
         if (pair['run_id']!=assessment.get('run_id') or pair['summary_sha256']!=body['summary_hash']

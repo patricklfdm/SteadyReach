@@ -25,10 +25,10 @@ def idle(installation):
 
 def native_inventory(root):
     """Run inside the selected installed version to exercise its actual project readers."""
-    from ras_workflow import app_core as core,handoff,site_delivery
+    from ras_workflow import app_core as core,handoff
     from ras_workflow.delivery_pair import check
     from ras_workflow.qa import verified_profiles
-    from ras_workflow.common import intact,ROOT
+    from ras_workflow.common import intact,ROOT,safe_path
     if root!=ROOT:
         raise ValueError('Project reader belongs to a different installation')
     from ras_workflow.edition_storage import archived, archive_manifest
@@ -59,8 +59,7 @@ def native_inventory(root):
                 entry['native']=dict(run=h['run_id'],hdf_sha256=h['raw_hdf']['sha256'],stations={k:len(v) for k,v in sections.items()})
                 receipt=handoff.bound_package(model)
                 if receipt:
-                    roots=[root/receipt[k]['path'] for k in ('complete','minimal')]
-                    for folder in roots:site_delivery.verify(folder)
+                    roots=[safe_path(root,receipt[k]['path']) for k in ('complete','minimal')]
                     pair=check(*roots)
                     if pair['run_id']!=h['run_id']:raise ValueError('Project and delivery disagree: '+key)
                     entry['package_run']=pair['run_id']
@@ -109,14 +108,16 @@ def candidate_inventory(candidate, manifest):
             raise ValueError('Migrated file differs: '+name)
 
 
-def verified_software(candidate,release,key):
+def verified_software(candidate,release,key,require_qualification=False):
     from software_release import verify_installation
-    manifest=verify_installation(candidate,release,key)
-    return dict(release=str(release),key=str(key),manifest_sha256=sha(release/'RELEASE.json'),
+    manifest=verify_installation(candidate,release,key,require_qualification)
+    record=dict(release=str(release),key=str(key),manifest_sha256=sha(release/'RELEASE.json'),
                 trusted_key_sha256=sha(key),git_commit=manifest['git_commit'])
+    if require_qualification:record['require_qualification']=True
+    return record
 
 
-def prepare(previous,candidate,control,archive,release,trusted_key):
+def prepare(previous,candidate,control,archive,release,trusted_key,require_qualification=False):
     require_distinct(previous,candidate,control,archive)
     if not (candidate/'INSTALLED_RELEASE.json').is_file():
         raise ValueError('Install the verified target release into a new folder first')
@@ -128,7 +129,7 @@ def prepare(previous,candidate,control,archive,release,trusted_key):
             before=inventory(previous)
             if not before:raise ValueError('No project editions to migrate')
             origin=version(previous);target=version(candidate)
-            software=verified_software(candidate,release,trusted_key)
+            software=verified_software(candidate,release,trusted_key,require_qualification)
             plan=dict(source=str(previous),target=str(candidate),source_version=origin,target_version=target,
                       archive=str(archive),archive_sha256=sha(archive),software=software)
             key=digest(plan);pending=candidate/'MIGRATION_SOURCE.json'
@@ -177,7 +178,7 @@ def select(control,token,rollback=False):
             manifest=migration_inputs(previous,archive)
             if not rollback:
                 package=record['software']
-                if verified_software(candidate,Path(package['release']),Path(package['key']))!=package:
+                if verified_software(candidate,Path(package['release']),Path(package['key']),package.get('require_qualification',False))!=package:
                     raise ValueError('Candidate release or trust anchor changed')
                 candidate_inventory(candidate,manifest)
             if inventory(destination)!=record['projects']:raise ValueError('Restore or recheck the selected native results')
@@ -224,28 +225,28 @@ def support(control,token):
                              and e.get('action') in ('SWITCH','ROLLBACK')])
 
 
-def rollout(previous,candidate,control,archive,release,trusted_key,python,qgis,converter,runtime):
+def rollout(previous,candidate,control,archive,release,trusted_key,python,qgis,converter,runtime,require_qualification=False):
     """Resume an offline install, migrate, then select the verified edition."""
-    from software_release import verify,install,verify_installation
+    from software_release import install,verify_installation
     require_distinct(previous,candidate,control,archive,release)
-    verify(release,trusted_key)
     if not candidate.exists():
-        install(release,trusted_key,candidate,python)
-    verify_installation(candidate,release,trusted_key)
+        install(release,trusted_key,candidate,python,require_qualification)
+    verify_installation(candidate,release,trusted_key,require_qualification)
     pointer=control/'ACTIVE.json'
     if pointer.exists():
         active=read(pointer)
         if active['path']==str(candidate):
             event=active['history'][-1]
             migration=read(control/'migrations'/(event['migration']+'.json'))
-            if (migration['source'],migration['archive'],migration['software'])!=(str(previous),str(archive),verified_software(candidate,release,trusted_key)):
+            recorded_policy=migration['software'].get('require_qualification',False)
+            if (migration['source'],migration['archive'],migration['software'])!=(str(previous),str(archive),verified_software(candidate,release,trusted_key,recorded_policy)):
                 raise ValueError('Active installation belongs to a different rollout')
             return event
         if active['path']!=str(previous):
             raise ValueError('The active installation changed. Check the migration receipt.')
     subprocess.run([str(candidate/'.venv/Scripts/python.exe'),'-B',str(candidate/'scripts/bind_release_tools.py'),
                     '--installation',str(candidate),'--qgis',str(qgis),'--converter',str(converter),'--runtime',str(runtime)],check=True)
-    record=prepare(previous,candidate,control,archive,release,trusted_key)
+    record=prepare(previous,candidate,control,archive,release,trusted_key,require_qualification)
     return select(control,record['token'])
 
 
@@ -256,14 +257,16 @@ def main():
     rollout_args=('previous','candidate','control','archive','release','trusted-key','python','qgis','converter','runtime')
     integrated=commands.add_parser('rollout')
     for name in rollout_args:integrated.add_argument('--'+name,type=Path,required=True)
+    for command in (new,integrated):
+        command.add_argument('--require-qualification',action='store_true',help='Require a signed same-commit software qualification')
     for a in ('switch','rollback','support','open'):
         cmd=commands.add_parser(a);cmd.add_argument('--control',type=Path,required=True)
         if a!='open':cmd.add_argument('--token',required=True)
     args=parser.parse_args()
     if args.action=='prepare':
-        print(json.dumps(prepare(*(getattr(args,n).resolve() for n in ('previous','candidate','control','archive','release','trusted_key'))),indent=2))
+        print(json.dumps(prepare(*(getattr(args,n).resolve() for n in ('previous','candidate','control','archive','release','trusted_key')),require_qualification=args.require_qualification),indent=2))
     elif args.action=='rollout':
-        event=rollout(*(getattr(args,n.replace('-','_')).resolve() for n in rollout_args))
+        event=rollout(*(getattr(args,n.replace('-','_')).resolve() for n in rollout_args),require_qualification=args.require_qualification)
         print(json.dumps(event,indent=2))
     elif args.action=='support':
         print(json.dumps(support(args.control.resolve(),args.token),indent=2))

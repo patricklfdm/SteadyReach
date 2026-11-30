@@ -210,7 +210,7 @@ def rehearse_return(key, second, directory):
     return dict(draft=child,worksheet=item(worksheet),returned=item(returned),values_measured=False)
 
 
-def replay(fixture, evidence):
+def source_files(fixture):
     base = fixture.resolve().parent
     spec = read(fixture)
     originals = [checked_file(base, entry) for entry in spec['originals']]
@@ -222,6 +222,14 @@ def replay(fixture, evidence):
          supplement.suffix.lower() == '.docx', 'Expected four original photos, KMZ, StreamStats and supplemental memo')
     dem, metadata, aerial = [checked_file(base, spec[k]) for k in ('terrain','terrain_source','aerial')]
     need(read(metadata)['raster']['sha256'] == sha(dem), 'DEM differs from the USGS provenance receipt')
+    receipt = checked_file(base, spec['aerial_source']) if spec.get('aerial_source') else None
+    if receipt:
+        need(read(receipt)['raster']['sha256']==sha(aerial),'Imagery differs from its acquisition receipt')
+    return spec, originals, supplement, brief, dem, metadata, aerial, receipt
+
+
+def replay(fixture, evidence):
+    spec, originals, supplement, brief, dem, metadata, aerial, receipt = source_files(fixture)
     scope = dict(purpose='screening',flow_paths='single',criteria=dict(profile='Q100',dry_ends=True,site_geometry=True))
     m = core.create(dict(title='Midway · release replay',route='coordinates',model_type='culvert',
                          latitude=35.18064,longitude=-119.45835,channel_n=.050,overbank_n=.065,
@@ -236,10 +244,8 @@ def replay(fixture, evidence):
     config = read(ROOT/m['project'])
     config['terrain'] = dict(mode='local',raster=dem.name,provenance=metadata.name,vertical_unit='m',vertical_datum='NAVD88')
     imagery_label='USGS NAIP, archived site imagery; pinned source raster'
-    if spec.get('aerial_source'):
-        receipt=checked_file(base,spec['aerial_source'])
+    if receipt:
         record=read(receipt)
-        need(record['raster']['sha256']==sha(aerial),'Imagery differs from its acquisition receipt')
         imagery_label=record['source']
         shutil.copyfile(receipt,folder/receipt.name)
         config['delivery'].setdefault('additional_sources',[]).append(receipt.name)

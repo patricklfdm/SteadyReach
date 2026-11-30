@@ -113,17 +113,34 @@ def seal(folder):
 
 
 def verify(folder):
-    folder=safe_path(ROOT,folder);m=read(folder/'PACKAGE_MANIFEST.json')
+    return verify_folder(safe_path(ROOT, folder))
+
+
+def verify_folder(folder):
+    """Verify an edition against its own manifest, including after offline transfer."""
+    folder = Path(folder).absolute()
+    inventory = folder/'PACKAGE_MANIFEST.json'
+    if folder.resolve() != folder or inventory.resolve() != inventory or not inventory.is_file():
+        raise ValueError('Missing or linked package manifest: ' + str(inventory))
+    m = read(inventory)
     if m.get('schema_version')!=SCHEMA:raise ValueError('Unsupported delivery manifest')
     names=set()
     for e in m['files']:
         raw=folder/e['path'];p=raw.resolve()
-        if not p.is_relative_to(folder) or raw.is_symlink() or not p.is_file():raise ValueError('Missing or unsafe package file: '+e['path'])
+        if raw != p or not p.is_relative_to(folder) or not p.is_file() or p.relative_to(folder).as_posix() != e['path']:
+            raise ValueError('Missing or unsafe package file: '+e['path'])
         if e['path'].casefold() in names:raise ValueError('Duplicate package entry')
         names.add(e['path'].casefold())
         if p.stat().st_size!=e['size_bytes'] or sha(p)!=e['sha256']:raise ValueError('Package file changed: '+e['path'])
-    actual={p.relative_to(folder).as_posix().casefold() for p in folder.rglob('*') if p.is_file() and p.name!='PACKAGE_MANIFEST.json'}
-    if actual!=names:raise ValueError('Unlisted files in package; use a separate copy for recomputation')
+    actual=set()
+    for p in folder.rglob('*'):
+        if p.resolve()!=p:raise ValueError('Linked package member: '+str(p.relative_to(folder)))
+        if p.is_file() and p!=inventory:actual.add(p.relative_to(folder).as_posix().casefold())
+    if actual!=names:
+        changed=', '.join(sorted(actual ^ names)[:3])
+        raise ValueError('Package inventory differs / 交付文件清单不符: '+changed)
+    if sum(e['size_bytes'] for e in m['files'])!=m['total_bytes']:
+        raise ValueError('Package byte total differs / 交付清单总字节数不符')
     refs=spatial.check_references(folder)
     return dict(status='VERIFIED',files=len(m['files']),dependencies=refs,
         scope='Bytes and native references; does not imply GUI reopening, hydraulic QA or design acceptance')
@@ -394,10 +411,8 @@ def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False
         # Terrain association mutates the copied geometry HDF. Deduplicate only
         # after all native/GIS generation, so the source index targets final bytes.
         archive_report_sources(full,rm.get('supplementary_sources',[]),limit)
-        for folder in [full,minimal]:spatial.check_references(folder)
         result.update(status='READY_FOR_REVIEW' if mapped else 'READY_NATIVE_ONLY',mapped=mapped,
             complete=seal(full),minimal=seal(minimal),validation_scope='Verified bytes, native terrain association, QGIS save/reopen and exports; desktop/visual review separate')
-        verify(full);verify(minimal)
         from .delivery_pair import check as pair_check
         result['cross_package_identity']=pair_check(full,minimal)
         from .handoff import retain_unique_exhibit

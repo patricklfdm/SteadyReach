@@ -9,6 +9,8 @@ from .revision_inputs import station_key
 REASONS={
     'NEED_SERIES':('Attach a discharge series and document the station transfer and travel time.',
                    '补事件流量过程、测站位置传递依据与河段传播时间。'),
+    'NEED_WINDOW':('Set the observation start and end times.', '请登记观测开始与结束时刻。'),
+    'NEED_NATIVE_FLOW':('Verify the native discharge at the comparison section for this profile.', '请核对本工况在核验断面的原生流量。'),
     'NO_COVERAGE':('Obtain a series bracketing the transferred window and preceding travel time.',
                    '补齐覆盖传递后时段及前置传播时间的过程线。'),
     'TIME_GAP':('Recover finer or missing observations across the event window.',
@@ -55,7 +57,9 @@ def assessment(scope,spec,flow):
     def finding(code,**details):
         en,zh=REASONS[code]
         return dict(code=code,en=en,zh=zh,**details)
-    if not source or not spec.get('window_start') or not c.finite(flow) or flow<=0:return finding('NEED_SERIES')
+    if not source:return finding('NEED_SERIES')
+    if not spec.get('window_start') or not spec.get('window_end'):return finding('NEED_WINDOW')
+    if not c.finite(flow) or flow<=0:return finding('NEED_NATIVE_FLOW')
     rule=controls(source['comparison'])
     ref=source['source']
     raw=c.safe_path(c.ROOT,ref['path']).read_bytes()
@@ -84,8 +88,35 @@ def assessment(scope,spec,flow):
     return result
 
 
-def assessments(scope,profiles):
-    flows={p.get('id',p.get('profile_id')):p.get('flow_cfs') for p in profiles}
-    rows=[*scope.get('validation_plan',[]),scope.get('quantity_protocol') or {}]
-    return [(r,assessment(scope,r,flows.get(r['profile']))) for r in rows
-            if r.get('series_required') and r.get('role','holdout')=='holdout']
+def comparison_station(spec, target, profile):
+    station = profile.get('headwater_rs') if target in ('road_flow', 'overtopping') else spec['rs']
+    return station_key(station) if station is not None else None
+
+
+def assessments(scope, profiles, *, hydraulics=None):
+    planned = {p.get('id', p.get('profile_id')): p for p in profiles}
+    rows = [(r, 'stage') for r in scope.get('validation_plan', [])]
+    rows.append((scope.get('quantity_protocol') or {}, scope.get('delivery_quantity')))
+    eligible = [(spec, target) for spec, target in rows if spec.get('series_required')
+                and spec.get('role', 'holdout') == 'holdout' and spec['date'] not in scope.get('calibration_dates', [])]
+    if not eligible:
+        return []
+    if hydraulics is not None:
+        from .validation_plan import station_flows
+        flows = station_flows(hydraulics)
+    results = []
+    for spec, target in eligible:
+        profile = planned.get(spec['profile'], {})
+        if hydraulics is None:
+            finding = assessment(scope, spec, profile.get('flow_cfs'))
+            finding['en'] += ' Preliminary check using the planned profile discharge. Verify against the native section flow after solving.'
+            finding['zh'] += ' 此处按计划工况流量初筛，计算后须按核验断面的原生流量复核。'
+        else:
+            station = comparison_station(spec, target, profile)
+            finding = assessment(scope, spec, flows.get((spec['profile'], station)))
+            finding['flow_station'] = station
+            if station is not None:
+                finding['en'] += f' Native discharge comparison at RS {station}.'
+                finding['zh'] += f' 原生流量核验位置为 RS {station}。'
+        results.append((spec, finding))
+    return results

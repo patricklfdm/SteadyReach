@@ -16,6 +16,7 @@ class ExtentTests(unittest.TestCase):
         from docx import Document
         from ras_workflow import app_core as core,extent_review,report_decision
         from ras_workflow.common import ROOT
+        (ROOT/'status').mkdir(exist_ok=True)
         m=dict(id='trial',revision=2,summary={'sha256':'current'},status='RESULTS_READY')
         cases=[dict(crs='EPSG:26910',run_id=name,rows=[{'rs':'100','center_xy':[0,y]}]) for name,y in [('first',0),('second',2)]]
         packet=dict(cases=cases,classification='NATIVE_GEOMETRY_COMPARISON',max_wse_change={'station':'100'})

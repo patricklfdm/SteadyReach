@@ -26,6 +26,36 @@ def run(args):
         save(root/'release.json',dict(status='NEEDS_ATTENTION',timed_field=dict(status='REQUIRED',reason=str(exc)),started_jobs=0))
         print(root/'release.json',flush=True)
         return 1
+    if not getattr(args,'field_only',False):
+        from midway_release import source_files
+        from edition_release import source_editions
+        failures={}
+        for label, option, variable, check_source in (
+            ('midway','midway_fixture','STEADYREACH_MIDWAY_FIXTURE',source_files),
+            ('edition_handoff','edition_fixtures','STEADYREACH_EDITION_FIXTURES',source_editions),
+        ):
+            path=getattr(args,option,None) or os.environ.get(variable)
+            try:
+                if not path:raise ValueError('Supply --'+option.replace('_','-'))
+                check_source(Path(path))
+            except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
+                failures[label]=dict(status='REQUIRED',reason=str(exc))
+        if failures:
+            save(root/'release.json',dict(status='NEEDS_ATTENTION',git_commit=args.qualification_commit,started_jobs=0,**failures))
+            print(root/'release.json',flush=True)
+            return 1
+    save(root/'release.json',dict(status='IN_PROGRESS',git_commit=args.qualification_commit,stage='preflight_complete'))
+    try:
+        return run_ready(args,root)
+    except KeyboardInterrupt:
+        record=read(root/'release.json')
+        record.update(status='INTERRUPTED',reason='Stopped by operator. Inspect the stage log before restarting the release checks.')
+        save(root/'release.json',record)
+        print(root/'release.json',flush=True)
+        return 130
+
+
+def run_ready(args,root):
     if getattr(args,'field_only',False):
         result=dict(scope='field-only',git_commit=args.qualification_commit)
         passed=field_gate(args,root,result)
@@ -65,12 +95,23 @@ def field_gate(args,root,result):
 
 def run_checks(args,root):
     result=dict(scope='same-machine',release_gate='P2' if args.p2 else 'standard',tests={},projects=[],field_packet=None,engineering_approval='PENDING')
+    def stage(name):
+        result.update(status='IN_PROGRESS',stage=name,git_commit=args.qualification_commit)
+        save(root/'release.json',result)
     def execute(name,cmd):
         start=time.monotonic()
-        with (root/(name+'.log')).open('wb') as log:
-            test=subprocess.run(cmd,cwd=REPO,stdout=log,stderr=subprocess.STDOUT,timeout=600)
-        result['tests'][name]=dict(code=test.returncode,seconds=round(time.monotonic()-start,2),log=name+'.log')
-        return test.returncode==0
+        stage(name)
+        outcome=dict(log=name+'.log')
+        try:
+            with (root/outcome['log']).open('wb') as log:
+                test=subprocess.run(cmd,cwd=REPO,stdout=log,stderr=subprocess.STDOUT,timeout=600)
+            outcome['code']=test.returncode
+        except (OSError,subprocess.TimeoutExpired) as exc:
+            outcome.update(code=None,error=str(exc))
+        outcome['seconds']=round(time.monotonic()-start,2)
+        result['tests'][name]=outcome
+        save(root/'release.json',result)
+        return outcome['code']==0
     passed=execute('python',[sys.executable,'-B','-m','unittest','discover','-s','tests'])
     node=shutil.which('node')
     if node:
@@ -125,6 +166,7 @@ def run_checks(args,root):
         passed=False
     elif passed:
         try:
+            stage('midway')
             from midway_release import replay
             replay(Path(fixture),root/'midway.json')
             result['midway'] = dict(status='PASSED',receipt='midway.json',sha256=sha(root/'midway.json'))
@@ -223,13 +265,17 @@ def run_checks(args,root):
     else:
         from edition_release import verify_restart as edition_gate
         try:
+            stage('edition_handoff')
             edition_gate(Path(fixtures),root/'edition_handoff')
             result['edition_handoff']=dict(status='PASSED',sha256=sha(root/'edition_handoff/release.json'))
         except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError) as exc:
             result['edition_handoff']=dict(status='FAILED',error=str(exc));passed=False
     result['git_commit']=args.qualification_commit
-    if passed:passed=field_gate(args,root,result)
+    if passed:
+        stage('timed_field')
+        passed=field_gate(args,root,result)
     else:result['timed_field']=dict(status='NOT_RUN',reason='Resolve preceding release checks first.')
+    result.pop('stage',None)
     result['status']='SOFTWARE_CHECKS_PASSED' if passed else 'NEEDS_ATTENTION'
     save(root/'release.json',result);print(root/'release.json');return 0 if passed else 1
 

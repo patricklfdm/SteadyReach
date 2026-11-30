@@ -179,7 +179,8 @@ def conclusions(summary,steps,comparison):
     if scope.get('event_hydrograph'):
         row(*timing(validate(scope['event_hydrograph']),summary['hydraulics'].get('profiles',[])))
     from .steady_window import assessments
-    for spec,finding in assessments(scope,summary.get('hydraulics',{}).get('profiles',[])):
+    hydraulics = summary.get('hydraulics') or {}
+    for spec,finding in assessments(scope, hydraulics.get('profiles', []), hydraulics=hydraulics):
         label=f"{spec['event']} · RS {spec['rs']} · "
         row(label+finding['en'],label+finding['zh'])
     for step in steps or []:

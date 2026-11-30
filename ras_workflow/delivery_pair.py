@@ -16,6 +16,12 @@ def verified_member(root,name,expected):
 
 def check(full,minimal):
     full,minimal=Path(full),Path(minimal)
+    from .site_delivery import verify_folder
+    for edition, folder in (('Complete', full), ('Minimal', minimal)):
+        try:
+            verify_folder(folder)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f'{edition} / {exc}') from exc
     evidence=full/'Evidence'
     archived=evidence/'summary.original.json';s=read(archived);h=s['hydraulics']
     run=read(evidence/'run_manifest.original.json')
@@ -36,6 +42,8 @@ def check(full,minimal):
     languages={e['language'] for e in reports['reports'] if e['detail']=='full'}
     if languages!={'en','zh-CN'}:raise ValueError('Both full reports are required')
     mapped=(full/'GIS_Project.qgz').is_file()
+    if not mapped and ((minimal/'Graph/Exhibit_EN.pdf').exists() or (full/'Layouts/Exhibit_EN.qpt').exists()):
+        raise ValueError('Mapped edition is missing GIS_Project.qgz / 地图交付版缺少 QGIS 工程')
     if mapped:
         flow_labels=[f"{p['profile_id']}: {p['flow_cfs']:g} cfs" for p in h['profiles']]
         for lang in ('EN','CN'):
@@ -54,6 +62,4 @@ if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument('complete',type=Path);cli.add_argument('minimal',type=Path)
     args=cli.parse_args()
-    for folder in (args.complete,args.minimal):
-        for row in read(folder/'PACKAGE_MANIFEST.json')['files']:verified_member(folder,row['path'],row['sha256'])
     print(json.dumps(check(args.complete,args.minimal),indent=2))

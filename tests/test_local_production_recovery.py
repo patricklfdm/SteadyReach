@@ -16,6 +16,10 @@ from ras_workflow.common import ROOT,read,save
 
 
 class LocalRecovery(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        (ROOT/'status').mkdir(exist_ok=True)
+
     def test_pilot_blockers_preserve_legacy_clock_and_count_only_actual_assistance(self):
         from ras_workflow import pilot_session
         from ras_workflow.release_metrics import metrics

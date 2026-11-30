@@ -50,6 +50,24 @@ class SteadyWindowTest(TestCase):
         self.file.write_text('changed')
         with self.assertRaises(ValueError):window.assessment(scope,self.spec,100)
         self.assertIsNone(window.assessment(scope,{'profile':'Q'},100))
+    def test_report_uses_native_section_and_approach_instead_of_nominal_discharge(self):
+        from ras_workflow.method_review import conclusions
+        scope=self.source(self.samples([100]*3))
+        scope.update(delivery_quantity='road_flow',quantity_protocol=dict(self.spec))
+        profile=dict(profile_id='Q',flow_cfs=100,headwater_rs='3.00')
+        summary=dict(configuration=dict(production_scope=scope),hydraulics=dict(profiles=[profile]))
+        with mock.patch.object(plan,'station_flows',return_value={('Q','2'):150,('Q','3'):100}) as native:
+            rows=conclusions(summary,[],None)
+            self.assertIn('departed',rows[0]['en'])
+            self.assertIn('RS 3',rows[1]['zh'])
+            self.assertIn('meets',rows[1]['en'])
+            native.assert_called_once()
+        pending=conclusions(summary,[],None)
+        self.assertTrue(all('Verify the native discharge' in row['en'] for row in pending))
+        self.assertIn('Preliminary',window.assessments(scope,[profile])[0][1]['en'])
+        scope['calibration_dates']=[self.spec['date']]
+        self.assertEqual(conclusions(summary,[],None),[])
+
     def test_local_date_can_fall_entirely_on_next_utc_day(self):
         from ras_workflow.method_review import describe
         scope=self.source(self.samples([100]*3))

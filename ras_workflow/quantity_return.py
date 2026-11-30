@@ -53,9 +53,8 @@ def compare(summary,form):
     if not p or factor is None or (total is not None and (not c.finite(total) or total<0)):
         raise ValueError('Check the observed total flow, unit and modeled profile / 请核对实测总流量、单位与工况')
     flows=station_flows(hyd)
-    compare_rs=spec['rs'] if target=='overbank_split' else p.get('headwater_rs')
-    modeled_total=flows.get((spec['profile'],station_key(compare_rs))) if compare_rs is not None else None
-    from .steady_window import assessment
+    from .steady_window import assessment, comparison_station
+    modeled_total=flows.get((spec['profile'], comparison_station(spec, target, p)))
     window=assessment(scope,spec,modeled_total)
     if window and window['code']!='SUPPORTED':paired=False
     if target=='overbank_split':

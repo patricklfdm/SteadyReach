@@ -2,6 +2,12 @@
 
 [简体中文](OPERATIONS_CN.md) · [Local release checks](LOCAL_RELEASE_EN.md) · [Project diagnostics](ENGINEERING_DECISIONS_EN.md) · [Candidate release](CANDIDATE_EN.md)
 
+For a deployment that requires same-machine software qualification, add `--require-qualification` to `software_release.py install` and to `deployment.py prepare` or `rollout`. Use the administrator's pinned public key. The switch checks the policy saved with that migration. Rollback restores the recorded previous edition. Hydraulic acceptance and engineer sign-off are separate project decisions.
+
+To check a copy after transfer, run `python -m ras_workflow.delivery_pair "<Complete folder>" "<Minimal folder>"` with the SteadyReach interpreter. Both folders may be outside the checkout. Compare the returned run and native HDF digest to the selected edition. If a file is missing or changed, copy that edition again into an empty folder. Use the original handoff manifest hashes for provenance.
+
+The standard release preflight checks the frozen Midway inputs and three project editions before starting tests or native jobs. Open the printed `release.json` for missing inputs, stage logs and the final result.
+
 ## Estimate disk space before a batch
 
 The final parameter check lists free space on the project and Windows temporary volumes. On a shared volume it adds two final terrain crops and one working crop at their uncompressed sizes. Allow additional space for imagery, PDFs and solver outputs. Reconnect an unlocked desktop to retry native table export on the saved run. After a PDF timeout regenerate reports and delivery from that edition and check its run identifier.

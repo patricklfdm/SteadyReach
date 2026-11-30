@@ -2,6 +2,12 @@
 
 [English](OPERATIONS_EN.md) · [本机发布检查](LOCAL_RELEASE_CN.md) · [项目诊断](ENGINEERING_DECISIONS_CN.md) · [候选发行包](CANDIDATE_CN.md)
 
+企业部署如要求同机软件验收，请在 `software_release.py install` 及 `deployment.py prepare` 或 `rollout` 命令上加入 `--require-qualification`，并使用管理员预存的公钥。切换版本时会重新执行该迁移记录中的要求。回滚恢复已登记的旧版本。工程水力验收和签审另按项目办理。
+
+转交后可用 SteadyReach 的 Python 执行 `python -m ras_workflow.delivery_pair "<完整包路径>" "<最小包路径>"`。两个文件夹可以位于项目目录外。将输出的运行编号和原生 HDF 指纹与选用版本核对。若有文件缺失或改变，把所选版重新复制到空目录，并对照交接时保存的原清单指纹。
+
+标准发布预检会在开始测试或求解前检查 Midway 原件和三个项目版本。终端给出的 `release.json` 记录缺项、阶段日志和最终结果。
+
 ## 批次开始前预估空间
 
 单次运算的参数确认页分别列出项目盘与 Windows 临时目录余量。同盘时合并计算两份交付裁剪和一个临时裁剪的未压缩地形用量。航片、PDF、求解器输出等还需额外空间。桌面锁定时可保留已算结果，重连同一 Windows 会话，在结果页重试原生导出。PDF 超时后从该版本重生成报告和交付，核对原运行编号。

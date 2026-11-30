@@ -57,13 +57,17 @@ def station_flows(hyd):
     if not source or not intact([source]):
         return {}
     with h5py.File(ROOT/source['path']) as f:
-        attrs=f['Results/Steady/Output/Geometry Info/Cross Section Attributes'][:]
+        geometry='Results/Steady/Output/Geometry Info/Cross Section Attributes'
+        required=(geometry,BASE+'/Profile Names',BASE+'/Cross Sections/Flow')
+        if any(name not in f for name in required) or 'Station' not in (f[geometry].dtype.names or ()):
+            return {}
+        attrs=f[geometry][:]
         stations=[station_key(row['Station'].decode().strip()) for row in attrs]
         if len(set(stations))!=len(stations):
             return {}
         names=[raw.decode().strip() for raw in f[BASE+'/Profile Names'][:]]
         values=f[BASE+'/Cross Sections/Flow']
-        if values.shape!=(len(names),len(stations)):
+        if len(set(names))!=len(names) or values.shape!=(len(names),len(stations)):
             return {}
         return {(name,rs):number(q) for name,row in zip(names,values) for rs,q in zip(stations,row)}
 

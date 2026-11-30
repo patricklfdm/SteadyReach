@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import app_core as core, handoff, site_delivery
-from .common import ROOT, digest, read, rel, save, sha
+from .common import ROOT, digest, read, rel, safe_path, save, sha
 from .delivery_pair import check
 
 # Native map/model dependencies are selected from the existing verified Minimal package.
@@ -25,9 +25,7 @@ def inventories(key):
     receipt=handoff.bound_package(model)
     if not receipt or model.get('exports_need_refresh') or model.get('summary')!=receipt['summary']:
         raise ValueError('Refresh the delivery for the selected edition / 请更新所选版交付包')
-    roots={n:ROOT/receipt[n.lower()]['path'] for n in ('Minimal','Complete')}
-    for path in roots.values():
-        site_delivery.verify(path)
+    roots={n:safe_path(ROOT,receipt[n.lower()]['path']) for n in ('Minimal','Complete')}
     pair=check(roots['Complete'],roots['Minimal'])
     records={n:read(p/'PACKAGE_MANIFEST.json')['files'] for n,p in roots.items()}
     run=read(roots['Complete']/'Evidence/run_manifest.original.json')
