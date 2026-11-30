@@ -88,6 +88,9 @@ def build(args):
             python='3.12.14',components=wheels,external=['HEC-RAS','QGIS','PDF converter','Microsoft solver runtime']))
         write(stage/'LICENSES.json',dict(project='MIT',license_file='LICENSE.txt',components=[
             {k:p[k] for k in ('name','version','file','declared_license','license_files')} for p in wheels]))
+        if getattr(args,'qualification',None):
+            from field_qualification import distribution_record
+            write(stage/'QUALIFICATION.json',distribution_record(args.qualification,commit))
         manifest=stage/'RELEASE.json'
         write(manifest,dict(schema='steadyreach_release_1',version=args.version,git_commit=commit,python='3.12.14',
             architecture='win_amd64',signing_key_sha256=sha(args.trusted_key),
@@ -98,13 +101,15 @@ def build(args):
     return out
 
 
-def verify(release,key):
+def verify(release,key,require_qualification=False):
     release=release.resolve()
     if key.resolve().is_relative_to(release):
         raise ValueError('Select the administrator-pinned public key outside the release folder')
     signature('verify',key,release/'RELEASE.json',release/'RELEASE.sig')
     manifest=json.loads((release/'RELEASE.json').read_text(encoding='utf-8'))
     expected={'LICENSE.txt','SBOM.json','LICENSES.json','SteadyReach.zip','Windows_wheels.zip'}
+    if 'QUALIFICATION.json' in manifest['files']:expected.add('QUALIFICATION.json')
+    elif require_qualification:raise ValueError('This candidate has no attached software qualification')
     if (manifest.get('schema')!='steadyreach_release_1' or manifest['signing_key_sha256']!=sha(key)
             or set(manifest['files'])!=expected or {p.name for p in release.iterdir()}!=expected|{'RELEASE.json','RELEASE.sig'}):
         raise ValueError('Release inventory or trusted key differs')
@@ -112,6 +117,11 @@ def verify(release,key):
         path=release/name
         if path.resolve()!=path or path.stat().st_size!=entry['bytes'] or sha(path)!=entry['sha256']:
             raise ValueError('Release artifact changed: '+name)
+    if 'QUALIFICATION.json' in expected:
+        record=json.loads((release/'QUALIFICATION.json').read_text(encoding='utf-8'))
+        if (record['qualification']!='SAME_MACHINE_SOFTWARE' or record['field']['git_commit']!=manifest['git_commit']
+                or record['field']['status']!='PASSED' or record['engineering_approval']!='PENDING'):
+            raise ValueError('Qualification describes a different release or scope')
     return manifest
 
 
@@ -207,9 +217,11 @@ def main():
     build_cmd=sub.add_parser('build')
     for n in ('wheels','private-key','trusted-key','output'):
         build_cmd.add_argument('--'+n,type=Path,required=True)
+    build_cmd.add_argument('--qualification',type=Path,help='Complete same-commit standard release.json')
     build_cmd.add_argument('--revision',required=True);build_cmd.add_argument('--version',required=True)
     for a in ('verify','install','component'):
         cmd=sub.add_parser(a);cmd.add_argument('--release',required=True,type=Path);cmd.add_argument('--trusted-key',required=True,type=Path)
+        if a=='verify':cmd.add_argument('--require-qualification',action='store_true')
         if a=='install':
             cmd.add_argument('--destination',required=True,type=Path);cmd.add_argument('--python',required=True,type=Path)
         if a=='component':cmd.add_argument('--name',required=True)
@@ -217,7 +229,7 @@ def main():
     if args.action=='build':
         args.wheels=args.wheels.resolve(strict=True)
         print(build(args))
-    elif args.action=='verify':print(verify(args.release,args.trusted_key)['git_commit'])
+    elif args.action=='verify':print(verify(args.release,args.trusted_key,args.require_qualification)['git_commit'])
     elif args.action=='component':print(json.dumps(component(args.release,args.trusted_key,args.name),indent=2))
     else:print(install(args.release,args.trusted_key,args.destination,args.python))
 

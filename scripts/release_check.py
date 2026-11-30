@@ -16,6 +16,22 @@ from ras_workflow.release_metrics import cohort,metrics
 
 def run(args):
     root=REPO/'status/release_checks'/unique_id();root.mkdir(parents=True)
+    from field_qualification import commit,inputs
+    fixture=getattr(args,'field_fixture',None) or os.environ.get('STEADYREACH_FIELD_FIXTURE')
+    try:
+        inputs(fixture)
+        args.qualification_commit=commit()
+        args.field_fixture=fixture
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+        save(root/'release.json',dict(status='NEEDS_ATTENTION',timed_field=dict(status='REQUIRED',reason=str(exc)),started_jobs=0))
+        print(root/'release.json',flush=True)
+        return 1
+    if getattr(args,'field_only',False):
+        result=dict(scope='field-only',git_commit=args.qualification_commit)
+        passed=field_gate(args,root,result)
+        result['status']='FIELD_CHECKS_PASSED' if passed else 'NEEDS_ATTENTION'
+        save(root/'release.json',result);print(root/'release.json',flush=True)
+        return 0 if passed else 1
     if getattr(args,'p10',False):
         from pilot_metrics import sample_storage,storage_summary,write_summary
         from ras_workflow.storage_capacity import pilot
@@ -34,6 +50,17 @@ def run(args):
         save(root/'release.json',state)
         return status
     return run_checks(args,root)
+
+
+def field_gate(args,root,result):
+    from field_qualification import qualify
+    try:
+        qualify(args.field_fixture,root/'timed_field',args.qualification_commit)
+        result['timed_field']=dict(status='PASSED',sha256=sha(root/'timed_field/qualification.json'))
+        return True
+    except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError) as exc:
+        result['timed_field']=dict(status='FAILED',reason=str(exc))
+        return False
 
 
 def run_checks(args,root):
@@ -200,12 +227,17 @@ def run_checks(args,root):
             result['edition_handoff']=dict(status='PASSED',sha256=sha(root/'edition_handoff/release.json'))
         except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError) as exc:
             result['edition_handoff']=dict(status='FAILED',error=str(exc));passed=False
+    result['git_commit']=args.qualification_commit
+    if passed:passed=field_gate(args,root,result)
+    else:result['timed_field']=dict(status='NOT_RUN',reason='Resolve preceding release checks first.')
     result['status']='SOFTWARE_CHECKS_PASSED' if passed else 'NEEDS_ATTENTION'
     save(root/'release.json',result);print(root/'release.json');return 0 if passed else 1
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--packet',type=Path)
+    p.add_argument('--field-fixture',type=Path,help='Manifest of the six original files for mandatory field replay')
+    p.add_argument('--field-only',action='store_true',help='Run just field qualification in this isolated checkout')
     p.add_argument('--edition-fixtures',type=Path,help='Three saved projects used by the required edition/holdout gate')
     p.add_argument('--project',action='append',default=[]);p.add_argument('--session',type=Path)
     p.add_argument('--cohort',type=Path,help='JSON object mapping pilot site names to their project IDs')

@@ -25,6 +25,9 @@ def accepted(text,summary):
     for row in rows:
         rs=(row.get('location') or {}).get('rs')
         matches=[r for r in scored if (r['profile'],r['rs'],r['event'],r['date'])==(row['profile'],rs,row['event'],row['date'])]
+        if len(matches)==1 and matches[0].get('steady_window',{}).get('code') not in (None,'SUPPORTED'):
+            finding=matches[0]['steady_window']
+            raise ValueError(finding['en']+' / '+finding['zh'])
         if row.get('issues') or len(matches)!=1 or matches[0]['count']!=1 or matches[0]['state'] in ('BOUNDARY','CALIBRATION'):
             raise ValueError('Check station, role, datum, observation and discharge times, and independent measurement methods / 请核对测点、用途、基准、观测与测流时刻及独立测量方法 '+str(row.get('issues') or rs))
     return rows

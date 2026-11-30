@@ -29,9 +29,14 @@ def register(scope, previous):
     """Existing date-only rows retain their historical scores. New rows must use timed evidence."""
     old=previous.get('validation_plan',[])
     rows=scope.get('validation_plan',[])
-    if not rows:return scope
-    return dict(scope,validation_plan=[dict(r,timing_required=True) if r.get('role')=='holdout' and
-                                       r not in old else r for r in rows])
+    result=dict(scope)
+    if rows:
+        result['validation_plan']=[dict(r,timing_required=True,series_required=True)
+                                   if r.get('role')=='holdout' and r not in old else r for r in rows]
+    quantity=scope.get('quantity_protocol')
+    if quantity and quantity!=previous.get('quantity_protocol'):
+        result['quantity_protocol']=dict(quantity,series_required=True)
+    return result
 
 
 def matched(spec,row):

@@ -26,6 +26,7 @@ def normalize(rows):
         event['date']=date.fromisoformat(event['date']).isoformat()
         event.update(event_timing.window(row))
         if row.get('timing_required') is True:event['timing_required']=True
+        if row.get('series_required') is True:event['series_required']=True
         event['rs']=station_key(event['rs'])
         limit=row.get('tolerance_ft')
         if event['role'] not in ROLES or not finite(limit) or limit<0:raise ValueError('Invalid role or station tolerance / 用途或水位容差无效')
@@ -88,6 +89,9 @@ def score(summary,events,flows=None):
     for spec in scope.get('validation_plan',[]):
         row=dict(spec,flow_cfs=flows.get((spec['profile'],spec['rs'])),
                  state='PENDING',residual_ft=None,uncertainty_ft=None,count=0)
+        from .steady_window import assessment
+        window=assessment(scope,spec,row['flow_cfs'])
+        if window:row['steady_window']=window
         matches=[]
         for e in events:
             rs=(e.get('location') or {}).get('rs')
@@ -97,7 +101,7 @@ def score(summary,events,flows=None):
         ends=end_stations(hyd,profile,flows)
         if spec['rs'] in ends or spec['role']=='boundary' or any(e.get('role')=='boundary' for e in matches):row['state']='BOUNDARY'
         elif spec['role']=='calibration' or spec['date'] in retired or any(e.get('role')=='calibration' for e in matches):row['state']='CALIBRATION'
-        elif len(matches)==1:
+        elif len(matches)==1 and (window is None or window['code']=='SUPPORTED'):
             e=matches[0];z=e.get('observed_ft');modeled=e.get('model_ft');q=e.get('flow_cfs')
             timed=not (spec.get('window_start') or spec.get('timing_required')) or (event_timing.matched(spec,e) and e.get('measurement_method')=='direct_stage')
             if (timed and e.get('role')=='holdout' and e.get('kind') in ('stage','gage_height') and not e.get('issues') and
@@ -134,6 +138,11 @@ def revision_roles(model,config,geometry):
     adjusted=hydraulics(old,geom)!=hydraulics(config,geometry)
     dates={r['date'] for r in plan if r['role']=='holdout' and r['date'] in exposed and (adjusted or r not in old_plan)}
     dates.update(r['date'] for r in old_plan if r['role']=='holdout' and r['date'] in exposed and (adjusted or r not in plan))
+    from .steady_window import identity
+    previous_series={identity(s):s for s in old.get('production_scope',{}).get('event_series',[])}
+    current_series={identity(s):s for s in scope.get('event_series',[])}
+    dates.update(k[2] for k in previous_series.keys()|current_series.keys()
+                 if k[2] in exposed and previous_series.get(k)!=current_series.get(k))
     old_q=old.get('production_scope',{}).get('quantity_protocol')
     new_q=scope.get('quantity_protocol')
     if adjusted or old_q!=new_q or old.get('production_scope',{}).get('delivery_quantity')!=scope.get('delivery_quantity'):
@@ -146,6 +155,7 @@ def revision_roles(model,config,geometry):
 def usable(rows,scope):
     plan=scope.get('validation_plan',[]);retired=scope.get('calibration_dates',[])
     if not plan and not retired and not scope.get('validation_protocol_active'):return rows
+    from .steady_window import assessment
     selected=[]
     for e in rows:
         role=e.get('role')
@@ -153,7 +163,8 @@ def usable(rows,scope):
             key=(e.get('profile'),e.get('event'),e.get('date'),(e.get('location') or {}).get('rs'))
             if key[2] in retired:role='calibration'
             elif (plan or scope.get('validation_protocol_active')) and not any((p['profile'],p['event'],p['date'])==key[:3] and key[3] is not None and
-                        station_key(key[3])==p['rs'] and p['role']=='holdout' and (not (p.get('window_start') or p.get('timing_required')) or
+                        station_key(key[3])==p['rs'] and p['role']=='holdout' and
+                        (assessment(scope,p,e.get('flow_cfs')) or {'code':'SUPPORTED'})['code']=='SUPPORTED' and (not (p.get('window_start') or p.get('timing_required')) or
                         (event_timing.matched(p,e) and e.get('measurement_method')=='direct_stage')) for p in plan):role='context'
         selected.append(dict(e,role=role))
     return selected

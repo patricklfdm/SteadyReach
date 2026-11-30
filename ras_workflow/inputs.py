@@ -42,6 +42,9 @@ def load(config_path):
 def dependencies(path, c):
     files = [path]
     hydrograph=(c.get('production_scope') or {}).get('event_hydrograph')
+    for event in (c.get('production_scope') or {}).get('event_series',[]):
+        from .method_review import validate
+        files.append(safe_path(ROOT,validate(event)['source']['path']))
     if hydrograph:
         from .method_review import validate
         files.append(safe_path(ROOT,validate(hydrograph)['source']['path']))

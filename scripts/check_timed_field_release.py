@@ -71,6 +71,10 @@ def main():
     for name in ('events','bed','mercer','wisconsin','new-madrid','pagosa-resume','output'):
         parser.add_argument('--'+name,type=Path,required=True)
     args=parser.parse_args()
+    replay(args)
+
+
+def replay(args):
     out=c.safe_path(ROOT,args.output);out.mkdir(parents=True,exist_ok=True)
     replay_banks(args.events,args.bed,args.mercer,args.wisconsin,out/'field')
     field=c.read(out/'field/field_coverage.json')

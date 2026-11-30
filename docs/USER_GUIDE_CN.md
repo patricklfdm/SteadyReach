@@ -1,5 +1,7 @@
 # SteadyReach 逐步使用说明
 
+[如何核对同期实测及验收发行包](FIELD_QUALIFICATION_CN.md)
+
 [English](USER_GUIDE_EN.md) | **简体中文** | [首页](../README.zh-CN.md)
 
 不含结构物的河段请选择纯河道，并按[纯河道指南](RIVER_REACH_CN.md)操作：省去涵洞/道路字段，明确河床表示方式和实际边界。下文涉及交叉口的步骤适用于涵洞项目。

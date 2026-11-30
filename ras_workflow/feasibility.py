@@ -29,6 +29,15 @@ def scope(data):
     if data.get('event_hydrograph'):
         from .method_review import validate
         result['event_hydrograph']=validate(data['event_hydrograph'])
+    if data.get('event_series'):
+        from .method_review import validate
+        from .steady_window import identity
+        sources=data['event_series']
+        if not isinstance(sources,list) or len(sources)>101:raise ValueError('Choose up to 101 station events')
+        sources=[validate(s) for s in sources]
+        if any(not s.get('comparison') for s in sources) or len({identity(s) for s in sources})!=len(sources):
+            raise ValueError('Check duplicate event series or missing transfer controls / 核对重复时序或缺失的传递参数')
+        result['event_series']=sources
     if data.get('criteria') is not None:
         result['criteria'] = criteria(data['criteria'])
     if 'delivery_template' in result:
@@ -126,6 +135,10 @@ def assess(model, config, geometry, answers, acquisition=None, native=None, reac
         '核对适用的河段边界。异地测站水位需同期传递关系、共同基准与不确定度；正常水深需做敏感性检查。',
         boundaries=boundaries, slopes=slopes, nearby_frequency_stations=nearby, stations=stations,
         search_status=search.get('status'), search_failures=search.get('failures',[]))
+    from .steady_window import assessments
+    for spec,finding in assessments(intent,profiles):
+        label=f"{spec['event']} · RS {spec['rs']} · "
+        add('steady_window','available' if finding['code']=='SUPPORTED' else 'review',label+finding['en'],label+finding['zh'],finding=finding)
     if river and intent.get('event_hydrograph'):
         from .method_review import timing
         en,zh=timing(intent['event_hydrograph'],profiles)

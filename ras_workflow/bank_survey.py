@@ -179,7 +179,9 @@ def review(summary,text):
     from .validation_plan import end_stations,station_flows
     flows=station_flows(hyd)
     controls={p['profile_id']:end_stations(hyd,p,flows) for p in hyd['profiles']}
-    eligible=[p for p in protocol if p['rs'] not in controls.get(p['profile'],set())]
+    from .steady_window import assessment
+    eligible=[p for p in protocol if p['rs'] not in controls.get(p['profile'],set()) and
+              (assessment(scope,p,flows.get((p['profile'],p['rs']))) or {'code':'SUPPORTED'})['code']=='SUPPORTED']
     return inspect(text,sides(hyd),geometry,eligible,flows)
 
 

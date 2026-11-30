@@ -22,6 +22,7 @@ def requirement(raw,target):
         data[k]=v.strip()
     data['date']=date.fromisoformat(data['date']).isoformat()
     data.update(event_timing.window(raw))
+    if raw.get('series_required') is True:data['series_required']=True
     if not c.finite(float(data['rs'])):raise ValueError('Invalid RS')
     data['rs']=station_key(data['rs'])
     if target=='overbank_split':
@@ -54,6 +55,9 @@ def compare(summary,form):
     flows=station_flows(hyd)
     compare_rs=spec['rs'] if target=='overbank_split' else p.get('headwater_rs')
     modeled_total=flows.get((spec['profile'],station_key(compare_rs))) if compare_rs is not None else None
+    from .steady_window import assessment
+    window=assessment(scope,spec,modeled_total)
+    if window and window['code']!='SUPPORTED':paired=False
     if target=='overbank_split':
         if spec['rs'] not in {station_key(r) for r in profiles[spec['profile']]}:raise ValueError('Unmatched field section')
         from .lateral_coverage import hydraulic_context
@@ -86,7 +90,8 @@ def compare(summary,form):
         state='missing'
         en+=' Match the measured total to the native flow at this section or crossing approach, and both times to the registered window.'
         zh+=' 请核对独立实测总流量和该断面或涵前断面的原生流量，两项观测时刻均须落在算前登记时段内。'
-    return dict(profile=spec['profile'],event=spec['event'],date=spec['date'],kind=target,role='quantity_check',
+    if window:en+=' '+window['en'];zh+=' '+window['zh']
+    return dict(steady_window=window,profile=spec['profile'],event=spec['event'],date=spec['date'],kind=target,role='quantity_check',
                 location=dict(rs=spec['rs']),state=state,modeled_cfs=value,observed_wet=form.get('wet') if target=='overtopping' else None,
                 total_method=basis,observed_at=form.get('observed_at'),flow_at=form.get('flow_at'),en=en,zh=zh)
 

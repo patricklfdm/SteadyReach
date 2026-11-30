@@ -9,10 +9,9 @@ from statistics import median
 from .common import ROOT, finite, intact, item, safe_path
 
 
-def series(raw, day, profile, flow):
-    day=date.fromisoformat(day)
-    if not profile or len(profile)>100 or not finite(flow) or flow<=0:
-        raise ValueError('Identify the modeled event profile and positive discharge in cfs / 请指定事件工况和正流量（cfs）')
+def samples(raw):
+    if raw.lstrip(b'\xef\xbb\xbf \t\n\r')[:1]!=b'{':
+        return field_samples(raw)
     dataset=json.loads(raw)
     if not isinstance(dataset,dict) or not isinstance(dataset.get('features'),list):
         raise ValueError('Choose a USGS continuous discharge feature collection / 请选择 USGS 连续流量要素集合')
@@ -40,6 +39,38 @@ def series(raw, day, profile, flow):
     station,series_id=identity.pop()
     if not re.fullmatch('USGS-[0-9]+',station or '') or not series_id:
         raise ValueError('Missing USGS series identity / 缺少测站或时序编号')
+    return station,series_id,values
+
+
+def field_samples(raw):
+    import csv
+    import io
+    reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
+    if reader.fieldnames!=['station','time','discharge','unit']:
+        raise ValueError('Use CSV columns station,time,discharge,unit / 请使用规定的四个 CSV 列')
+    station=None
+    values={}
+    for row in reader:
+        name=row['station'].strip()
+        if not name or len(name)>100 or station not in (None,name):raise ValueError('Supply one identifiable station')
+        station=name
+        stamp=datetime.fromisoformat(row['time'])
+        factor={'cfs':1.,'m3/s':1/.3048**3}.get(row['unit'])
+        value=float(row['discharge'])
+        if stamp.utcoffset() is None or factor is None or not finite(value) or value<0:
+            raise ValueError('Check UTC offset, flow and units in the series / 核实过程线中的时差、流量与单位')
+        stamp=stamp.astimezone(timezone.utc)
+        if stamp in values and values[stamp]!=value*factor:raise ValueError('Conflicting simultaneous flows')
+        values[stamp]=value*factor
+    if len(values)<3:raise ValueError('Supply at least three distinct timestamps / 至少需要三个不同时刻')
+    return station,'field_csv',values
+
+
+def series(raw, day, profile, flow):
+    day=date.fromisoformat(day)
+    if not profile or len(profile)>100 or not finite(flow) or flow<=0:
+        raise ValueError('Identify the modeled event profile and positive discharge in cfs / 请指定事件工况和正流量（cfs）')
+    station,series_id,values=samples(raw)
     start=datetime.combine(day,datetime.min.time(),tzinfo=timezone.utc)
     end=start+timedelta(days=1)
     times=sorted(values)
@@ -72,9 +103,12 @@ def series(raw, day, profile, flow):
 def validate(spec):
     ref=spec['source']
     name=ref.get('path','')
-    if not re.fullmatch(r'projects/[^/]+/hydrographs/[a-f0-9]{64}\.json',name) or not intact([ref]):
+    if not re.fullmatch(r'projects/[^/]+/hydrographs/[a-f0-9]{64}\.(?:json|csv)',name) or name.split('/')[-1].split('.')[0]!=ref.get('sha256') or not intact([ref]):
         raise ValueError('Restore the registered hydrograph / 请恢复相应的流量时序原件')
     result=series(safe_path(ROOT,name).read_bytes(),spec['day'],spec['profile'],spec['flow_cfs'])
+    if spec.get('comparison'):
+        from .steady_window import controls
+        result['comparison']=controls(spec['comparison'])
     return dict(result,source=ref)
 
 
@@ -82,22 +116,37 @@ def attach(key,body):
     from . import app_core as core
     m=core.model(key)
     core.require_idle(m)
-    if m['revision']!=body.get('revision') or m.get('summary') or m.get('active_project') or m.get('model_type')!='river':
-        raise ValueError('Open the current editable river edition / 请打开可编辑的河道版本')
+    if m['revision']!=body.get('revision') or m.get('summary') or m.get('active_project') or m.get('native_review'):
+        raise ValueError('Open the editable project edition / 请打开可编辑的项目版本')
     scope=dict(m.get('production_scope') or {})
-    if body.get('remove') is True:
+    from .steady_window import identity,controls
+    if body.get('remove_comparison'):
+        key_to_remove=tuple(body['remove_comparison'])
+        scope['event_series']=[s for s in scope.get('event_series',[]) if identity(s)!=key_to_remove]
+    elif body.get('remove') is True:
         scope.pop('event_hydrograph',None)
     else:
         raw=base64.b64decode(body['content'],validate=True)
         if not 0<len(raw)<=8_000_000:
             raise ValueError('Choose an event hydrograph under 8 MB / 请选择 8 MB 内的事件过程原件')
         result=series(raw,body['day'],body['profile'],body['flow_cfs'])
-        file=core.folder(key)/'hydrographs'/(result['source_sha256']+'.json')
+        if body.get('comparison'):
+            result['comparison']=controls(body['comparison'])
+            targets=[*scope.get('validation_plan',[]),scope.get('quantity_protocol') or {}]
+            if not any(s.get('window_start') and s.get('role','holdout')=='holdout' and
+                       tuple(s.get(k) for k in ('profile','event','date','rs'))==identity(result) for s in targets):
+                raise ValueError('Save the event and comparison window first / 请先保存事件和核验时段')
+        extension='.csv' if result['series']=='field_csv' else '.json'
+        file=core.folder(key)/'hydrographs'/(result['source_sha256']+extension)
         file.parent.mkdir(exist_ok=True)
         if file.exists() and file.read_bytes()!=raw:
             raise ValueError('Stored hydrograph changed / 已保存的原件被改动')
         if not file.exists():file.write_bytes(raw)
-        scope['event_hydrograph']=dict(result,source=item(file,'event_hydrograph'))
+        source=dict(result,source=item(file,'event_hydrograph'))
+        if result.get('comparison'):
+            scope['event_series']=[s for s in scope.get('event_series',[]) if identity(s)!=identity(result)]+[source]
+        else:
+            scope['event_hydrograph']=source
     return core.update(key,dict(revision=m['revision'],production_scope=scope))
 
 
@@ -122,6 +171,10 @@ def conclusions(summary,steps,comparison):
         result.append(dict(heading=dict(en='Steady-flow applicability',zh='恒定流适用范围'),en=en,zh=zh))
     if scope.get('event_hydrograph'):
         row(*timing(validate(scope['event_hydrograph']),summary['hydraulics'].get('profiles',[])))
+    from .steady_window import assessments
+    for spec,finding in assessments(scope,summary.get('hydraulics',{}).get('profiles',[])):
+        label=f"{spec['event']} · RS {spec['rs']} · "
+        row(label+finding['en'],label+finding['zh'])
     for step in steps or []:
         if step['code'].startswith('BOUNDARY_'):
             row(step['en']+' Limit interpretation within that span to the tested boundary range.',
