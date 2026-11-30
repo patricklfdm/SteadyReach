@@ -57,6 +57,23 @@ class TimedReview(unittest.TestCase):
         held=banks.extend_one(geo,self.sampler,120,bank,[dict(profile='Flood',rs='200',left_excess_ft=2.,wse_ft=2.)])
         self.assertFalse(held['changes'])
 
+    def test_field_tasks_name_only_the_failed_pairing_checks_in_both_languages(self):
+        from base64 import b64decode
+        self.assertEqual(self.check()['pair_gaps'],[])
+        for values,expected in [(dict(flow='25'),['FLOW_MISMATCH']), (dict(flow=''),['FIELD_FLOW']),
+                                (dict(total_method='rating_curve'),['TOTAL_METHOD']),
+                                (dict(survey_time='11:00',edge_uncertainty=''),['EDGE_PRECISION','WINDOW'])]:
+            row=self.check(values)
+            self.assertEqual(row['pair_gaps'],expected)
+            export=list(csv.DictReader(io.StringIO(b64decode(banks.worksheet([row])).decode('utf-8-sig'))))[0]
+            brief=banks.brief([row])[0]
+            for code in expected:
+                for index,lang in enumerate(('en','zh')):
+                    message=banks.PAIR_GAPS[code][index]
+                    self.assertIn(message,row['pair_details'][lang])
+                    self.assertIn(message,export['pair_details_'+lang])
+                    self.assertIn(message,brief[lang])
+
     def test_stage_score_uses_reserved_time_and_both_methods(self):
         hyd=dict(profiles=[dict(profile_id='Flood')])
         summary=dict(hydraulics=hyd,configuration={'production_scope':{'validation_plan':[self.plan]}})
@@ -76,3 +93,46 @@ class TimedReview(unittest.TestCase):
         self.assertTrue(quantity_return.supplements(old,dict(old,uncertainty=.2,total_method='independent_measurement')))
         self.assertFalse(quantity_return.supplements(old,dict(old,observed=6.9)))
         self.assertFalse(quantity_return.supplements(dict(old,uncertainty=.2),dict(old,uncertainty=.1)))
+
+    def test_same_bank_occupation_accepts_only_new_metadata(self):
+        old=self.check(dict(edge_uncertainty='',source='survey'));new=self.check(dict(source='accuracy sheet'))
+        first=banks.combine({},[old])
+        combined=banks.combine(first,[new]);row=next(iter(combined.values()))
+        self.assertTrue(row['paired'])
+        self.assertEqual(row['source_history'],['survey','accuracy sheet'])
+        self.assertEqual(banks.combine(combined,[new]),combined)
+        self.assertFalse(next(iter(first.values()))['paired'])
+        for change in [dict(edge='1'),dict(role='calibration'),dict(edge_uncertainty='.1')]:
+            with self.assertRaises(ValueError):banks.combine(combined,[self.check(change)])
+
+    def test_supplement_preview_save_and_replay(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from ras_workflow import app_core,common as c
+        def sheet(**changes):
+            stream=io.StringIO(newline='')
+            w=csv.DictWriter(stream,fieldnames=banks.COLUMNS);w.writeheader();w.writerow(dict(self.row,**changes))
+            return stream.getvalue()
+        inspect=lambda summary,text:banks.inspect(text,self.hyd,self.geometry,[self.plan],{('Flood','200'):20.})
+        with TemporaryDirectory() as tmp, patch.object(c,'ROOT',Path(tmp)),patch.object(app_core,'folder',return_value=Path(tmp)), \
+             patch.object(app_core,'persist'),patch.object(app_core,'require_idle'),patch.object(banks,'review',side_effect=inspect):
+            path=Path(tmp)/'summary.json';c.save(path,{});ref=c.item(path)
+            model=dict(revision=0,summary=ref)
+            def submit(**body):
+                return banks.submit('test',dict(**body,revision=model['revision'],summary_hash=ref['sha256']))
+            with patch.object(app_core,'model',return_value=model):
+                original=sheet(edge_uncertainty='');supplement=sheet(source='accuracy appendix')
+                for text in (original,supplement):
+                    preview=submit(csv=text)
+                    self.assertEqual(submit(csv=text,save=True,token=preview['token'])['solver_runs'],0)
+                again=submit(csv=original)
+                self.assertTrue(again['rows'][0]['paired'])
+                submit(csv=original,save=True,token=again['token'])
+                history=submit(history=True)['rows']
+                self.assertEqual((len(history),model['revision']),(1,2))
+                self.assertTrue(history[0]['paired'])
+                self.assertEqual(len(history[0]['source_history']),2)
+                with self.assertRaises(ValueError):submit(csv=sheet(edge='-3'))
+                refs=[r['csv'] for r in model['bank_survey_returns']]
+                self.assertTrue(c.intact(refs))

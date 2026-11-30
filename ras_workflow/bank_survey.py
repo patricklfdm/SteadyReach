@@ -22,6 +22,34 @@ ACTIONS={
 }
 NUMBER=r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)'
 UNITS={'m':1/.3048,'ft':1.,'us_survey_ft':(1200/3937)/.3048}
+PAIR_GAPS={
+    'ROLE':('Need a reserved independent observation','需预留的独立核验观测'),
+    'EDGE_METHOD':('Recover the surveyed edge method','补水边实测方法'),
+    'EDGE_PRECISION':('Recover the water-edge uncertainty','补水边测量不确定度'),
+    'REGISTRATION':('Check eligibility of this event, profile and interior station','查该事件、工况和内点断面的算前登记资格'),
+    'WINDOW':('Check both times and UTC offsets against the registered window','核对两项观测时刻、时差及登记时段'),
+    'TOTAL_METHOD':('Recover an independently measured total','补总流量独立测量依据'),
+    'FIELD_FLOW':('Supply the event discharge and unit','补事件测流值和单位'),
+    'NATIVE_FLOW':('Recover native discharge at this section','查本断面原生流量'),
+    'FLOW_MISMATCH':('Check the event discharge against this section','核对事件流量与本断面原生流量的差异'),
+}
+
+
+def pairing_gaps(row,rs,protocol,stamps,precision,measured,native_q):
+    from .event_timing import within_window
+    gaps=[]
+    if row['role']!='holdout':gaps.append('ROLE')
+    if row['measurement_method']!='surveyed_edge':gaps.append('EDGE_METHOD')
+    if precision is None:gaps.append('EDGE_PRECISION')
+    specs=[p for p in protocol if p.get('role')=='holdout' and p.get('rs')==rs
+           and all(p.get(k)==row[k] for k in ('event','date','profile'))]
+    if not specs:gaps.append('REGISTRATION')
+    elif not any(within_window(p,stamps) for p in specs):gaps.append('WINDOW')
+    if row['total_method']!='independent_measurement':gaps.append('TOTAL_METHOD')
+    if measured is None:gaps.append('FIELD_FLOW')
+    if not c.finite(native_q):gaps.append('NATIVE_FLOW')
+    elif measured is not None and abs(native_q-measured)>max(.002,measured*1e-7):gaps.append('FLOW_MISMATCH')
+    return gaps
 
 
 def map_control(row,geometry,xs):
@@ -77,7 +105,6 @@ def inspect(text,native,geometry,protocol=(),flows=None):
         elif abs(fraction)*factor<=.001:extent='AT_SURVEY_END'
         else:extent='OUTSIDE_LOCATED' if fraction>0 else 'WITHIN_SURVEY'
         timing='UNKNOWN' if None in clocks else 'SAME_TIME' if clocks[0]==clocks[1] else 'DIFFERENT_TIME'
-        from .event_timing import matched
         offset=r['clock_basis'] if re.fullmatch(r'[+-]\d\d:\d\d',r['clock_basis']) else ''
         stamps={k:r['date']+'T'+v+(offset if clock and clock.tzinfo is None else '') for k,v,clock in
                 zip(('observed_at','flow_at'),(r['survey_time'],r['flow_time']),clocks)}
@@ -92,10 +119,8 @@ def inspect(text,native,geometry,protocol=(),flows=None):
             measured=float(r['flow'])*FLOWS[r['flow_unit']]
             if not math.isfinite(measured) or measured<=0:raise ValueError('Invalid measured discharge / 实测流量无效')
         native_q=(flows or {}).get((r['profile'],rs))
-        same_flow=c.finite(native_q) and measured is not None and abs(native_q-measured)<=max(.002,measured*1e-7)
-        paired=bool(same_flow and r['role']=='holdout' and r['measurement_method']=='surveyed_edge' and precision and any(
-            spec.get('role')=='holdout' and all(spec.get(k)==r[k] for k in ('event','date','profile')) and spec.get('rs')==rs
-            and matched(spec,dict(stamps,total_method=r['total_method'])) for spec in protocol))
+        gaps=pairing_gaps(r,rs,protocol,stamps,precision,measured,native_q)
+        paired=not gaps
         located=map_control(r,geometry,xs)
         actions=[]
         if not located:actions.append('LOCATE')
@@ -103,7 +128,8 @@ def inspect(text,native,geometry,protocol=(),flows=None):
         if not paired:actions.append('PAIR')
         if extent!='WITHIN_SURVEY' or edge['status']!='DRY':actions.append('SURVEY')
         result.append(dict(**{**r,'rs':rs},native_status=edge['status'],native_depth_ft=edge['depth_ft'],extent=extent,
-                           timing=timing,paired=paired,located=located,actions=actions or ['REVIEW']))
+                           timing=timing,paired=paired,located=located,actions=actions or ['REVIEW'],pair_gaps=gaps,
+                           pair_details={lang:' / '.join(PAIR_GAPS[g][i] for g in gaps) for lang,i in [('en',0),('zh',1)]}))
     if not result:raise ValueError('Add at least one bank observation / 至少需要一条岸侧观测')
     return result
 
@@ -120,17 +146,23 @@ def brief(rows):
             for code in ACTIONS:
                 locations=', '.join(dict.fromkeys(r['rs']+(' '+r['side'] if lang=='en' else (' 左岸' if r['side']=='left' else ' 右岸'))
                                                    for r in group if code in r['actions']))
-                if locations:detail.append(ACTIONS[code][idx]+' · RS '+locations)
+                if locations and code=='PAIR':
+                    for gap,labels in PAIR_GAPS.items():
+                        banks=', '.join(dict.fromkeys(r['rs']+' '+(r['side'] if lang=='en' else ('左岸' if r['side']=='left' else '右岸'))
+                                       for r in group if gap in r.get('pair_gaps',[])))
+                        if banks:detail.append(labels[idx]+' · RS '+banks)
+                elif locations:detail.append(ACTIONS[code][idx]+' · RS '+locations)
             item[lang]=profile+' · '+' / '.join(detail)
         entries.append(item)
     return entries
 
 
 def worksheet(rows):
-    buf=io.StringIO(newline='');keys=[*COLUMNS,'native_status','native_depth_ft','extent','timing','paired','located','actions']
-    w=csv.DictWriter(buf,fieldnames=keys);w.writeheader()
+    buf=io.StringIO(newline='');keys=[*COLUMNS,'native_status','native_depth_ft','extent','timing','paired','located','actions','pair_gaps','pair_details_en','pair_details_zh']
+    w=csv.DictWriter(buf,fieldnames=keys,extrasaction='ignore');w.writeheader()
     for row in rows:
-        data=dict(row,actions=' / '.join(row['actions']))
+        data=dict(row,actions=' / '.join(row['actions']),pair_gaps=' / '.join(row.get('pair_gaps',[])),
+                  pair_details_en=row.get('pair_details',{}).get('en',''),pair_details_zh=row.get('pair_details',{}).get('zh',''))
         w.writerow({k:"'"+s if isinstance(s,str) and s.lstrip().startswith(('=','+','-','@')) else s for k,s in data.items()})
     return base64.b64encode(buf.getvalue().encode('utf-8-sig')).decode('ascii')
 
@@ -185,13 +217,36 @@ def review(summary,text):
     return inspect(text,sides(hyd),geometry,eligible,flows)
 
 
+def survey_identity(row):
+    clock=time.fromisoformat(row['survey_time']) if row['survey_time'] else None
+    return row['profile'],row['event'],row['date'],row['rs'],row['side'],clock
+
+
+def combine(stored,incoming):
+    """Fill blanks on an identifiable survey occupation while retaining each source file."""
+    rows=dict(stored)
+    for row in incoming:
+        key=survey_identity(row)
+        prior=rows.get(key)
+        if prior is None:
+            rows[key]=row
+            continue
+        changed=[k for k in COLUMNS if k not in ('source','survey_time') and prior[k]!=row[k]]
+        if not changed:continue
+        if not key[-1] or any(prior[k] or not row[k] for k in changed):
+            raise ValueError('Keep the original bank reading. Use a revision to change known values or identify an undated occupation. / 更改已知数值或辨认时刻不明的测次，请另建修订版。')
+        sources=list(dict.fromkeys([*prior.get('source_history',[prior['source']]),row['source']]))
+        rows[key]=dict(row,source_history=sources,source=' | '.join(sources))
+    return rows
+
+
 def current(model,summary,ref):
-    sources=[];rows=[]
+    sources=[];rows={}
     for record in model.get('bank_survey_returns',[]):
         if record['summary']!=ref or not c.intact([record['csv']]):raise ValueError('Restore the matching bank survey source')
         sources.append(record['csv'])
-        rows.extend(review(summary,(c.ROOT/record['csv']['path']).read_text('utf-8-sig')))
-    return rows,sources
+        rows=combine(rows,review(summary,(c.ROOT/record['csv']['path']).read_text('utf-8-sig')))
+    return list(rows.values()),sources
 
 
 def submit(key,body):
@@ -208,11 +263,18 @@ def submit(key,body):
     receipt=c.digest([ref['sha256'],digest,model['revision']])
     prior,sources=current(model,summary,ref)
     duplicate=any(e['sha256']==digest for e in sources)
-    def identity(r):
-        clock=time.fromisoformat(r['survey_time']) if r['survey_time'] else None
-        return (r['profile'],r['event'],r['date'],r['rs'],r['side'],clock)
-    if not duplicate and {identity(r) for r in prior}&{identity(r) for r in incoming}:
-        raise ValueError('Keep the original observation. Submit a corrected sheet on a separate edition / 更正记录请另建修订版')
+    stored={survey_identity(r):r for r in prior}
+    if not duplicate:
+        # An empty clock cannot distinguish a supplement from another visit on the same day.
+        for row in incoming:
+            key=survey_identity(row)
+            if key not in stored and any(old[:-1]==key[:-1] and (not old[-1] or not key[-1]) for old in stored):
+                raise ValueError('Resolve the survey time on a separate edition / 请另建修订版核实测次时刻')
+        merged=combine(stored,incoming)
+        duplicate=merged==stored
+        incoming=[merged[survey_identity(r)] for r in incoming]
+    else:
+        incoming=[stored[survey_identity(r)] for r in incoming]
     if body.get('save'):
         if body.get('token')!=receipt:raise ValueError('Review this version of the worksheet first / 请先预览本版表格')
         if not duplicate:

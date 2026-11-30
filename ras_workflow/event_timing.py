@@ -40,7 +40,11 @@ def register(scope, previous):
 
 
 def matched(spec,row):
-    if not spec.get('window_start') or row.get('total_method')!='independent_measurement':
+    return row.get('total_method')=='independent_measurement' and within_window(spec,row)
+
+
+def within_window(spec,row):
+    if not spec.get('window_start'):
         return False
     try:
         start,end=instant(spec['window_start']),instant(spec['window_end'])

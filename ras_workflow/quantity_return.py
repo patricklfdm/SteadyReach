@@ -47,7 +47,7 @@ def compare(summary,form):
     unit=form.get('unit');factor={'cfs':1.,'m3/s':1/.3048**3}.get(unit)
     total=form.get('total')
     basis=form.get('total_method')
-    if basis not in (None,'independent_measurement','reconstruction','unknown'):
+    if basis not in (None,'independent_measurement','reconstruction','mixed','unknown'):
         raise ValueError('Identify the event discharge source / 请说明事件流量来源')
     paired=event_timing.matched(spec,form)
     if not p or factor is None or (total is not None and (not c.finite(total) or total<0)):
@@ -69,17 +69,38 @@ def compare(summary,form):
     if not c.finite(value) or value<0 or value>=1e20:value=None
     paired=bool(paired and total is not None and c.finite(modeled_total) and
                 abs(total*factor-modeled_total)<=max(.002,modeled_total*1e-7))
+    method=form.get('method')
+    measured_cfs=context_cfs=None
     if target=='overtopping':
         if form.get('method')!='timed_field_observation' or type(form.get('wet')) is not bool:
             raise ValueError('Use a direct dated observation of the road crest')
         state,en,zh=road_occurrence(form['wet'],value,paired and total is not None)
+    elif method in ('total_only','reconstructed_component'):
+        if form.get('observed') is not None or form.get('uncertainty') is not None:
+            raise ValueError('Leave direct component measurements blank for this source / 此类资料请留空直接实测分流量和精度')
+        amount=form.get('context_value')
+        if method=='total_only':
+            if total is None or amount is not None:
+                raise ValueError('Enter the event total only / 仅填写事件总流量')
+            en=f'The original gives a total of {total*factor:g} cfs.'
+            zh=f'原件仅提供总流量 {total*factor:g} cfs。'
+        else:
+            if not c.finite(amount) or amount<0 or (total is not None and amount>total):
+                raise ValueError('Check reconstructed component flow and unit / 请核对反算分流量和单位')
+            context_cfs=amount*factor
+            en=f'The published reconstruction gives {context_cfs:g} cfs for this flow path.'
+            zh=f'原件给出的该路径反算流量为 {context_cfs:g} cfs。'
+        state='missing'
+        en+=' Obtain an independent timed discharge measurement for '+('the road crest.' if target=='road_flow' else 'the '+spec['side']+' overbank.')
+        zh+=' 请补同期'+('路面' if target=='road_flow' else ('左' if spec['side']=='left' else '右')+'漫滩')+'独立分流测量。'
     else:
         if (form.get('method')!='direct_discharge' or not c.finite(form.get('observed')) or form['observed']<0 or
-                (total is not None and form['observed']>total)):
+                form.get('context_value') is not None or (total is not None and form['observed']>total)):
             raise ValueError('Supply independently measured flow; reconstructed values are contextual / 请提供独立测流原件，反算值仅作背景')
         u=form.get('uncertainty')
         if u is not None and (not c.finite(u) or u<=0):raise ValueError('Uncertainty must be positive or unknown')
-        delta=None if value is None else value-form['observed']*factor
+        measured_cfs=form['observed']*factor
+        delta=None if value is None else value-measured_cfs
         limit=spec['tolerance_cfs']
         state='missing' if delta is None else 'exceeded' if abs(delta)>limit else 'met' if u is not None and abs(delta)+u*factor<=limit else 'missing'
         en=f'Measured {form["observed"]*factor:g} cfs; limit {limit:g} cfs.'
@@ -92,7 +113,9 @@ def compare(summary,form):
     if window:en+=' '+window['en'];zh+=' '+window['zh']
     return dict(steady_window=window,profile=spec['profile'],event=spec['event'],date=spec['date'],kind=target,role='quantity_check',
                 location=dict(rs=spec['rs']),state=state,modeled_cfs=value,observed_wet=form.get('wet') if target=='overtopping' else None,
-                total_method=basis,observed_at=form.get('observed_at'),flow_at=form.get('flow_at'),en=en,zh=zh)
+                method=method,observed_component_cfs=measured_cfs,reconstructed_component_cfs=context_cfs,
+                event_total_cfs=None if total is None else total*factor,total_method=basis,
+                observed_at=form.get('observed_at'),flow_at=form.get('flow_at'),en=en,zh=zh)
 
 
 def road_occurrence(wet,native_cfs,matched_flow):
@@ -117,10 +140,20 @@ def load(model,ref,summary):
     return result,[*chain,rec['form'],rec['source']]
 
 
-def supplements(old,new):
+def supplements(old,new,distinct_original=False):
     fillable={'total_method','observed_at','flow_at','total','uncertainty'}
     changed={k for k in old.keys()|new.keys() if old.get(k)!=new.get(k)}
-    return bool(changed) and changed<=fillable and all(old.get(k) in (None,'','unknown') and
+    new_component=old.get('method') in ('total_only','reconstructed_component') and new.get('method')=='direct_discharge'
+    if new_component:
+        if not distinct_original or new.get('observed') is None:return False
+        # A newly measured component has its own acquisition time. The paired total retains its provenance.
+        changed-= {'method','observed','context_value','observed_at'}
+    new_total=(distinct_original and old.get('total_method') in ('reconstruction','mixed') and
+               new.get('total_method')=='independent_measurement' and c.finite(new.get('total')))
+    if new_total:
+        changed-= {'total_method','total','flow_at'}
+        if new_component:changed.discard('unit')
+    return (bool(changed) or new_component or new_total) and changed<=fillable and all(old.get(k) in (None,'','unknown') and
                                                     new.get(k) not in (None,'','unknown') for k in changed)
 
 
@@ -132,7 +165,7 @@ def attach(key,body):
         raise ValueError('Reopen the current result')
     form=body['observation'];result=compare(c.read(c.ROOT/ref['path']),form)
     original=body['original'];ext=Path(original['name']).suffix.lower()
-    if ext not in ('.pdf','.csv','.txt','.png','.jpg','.jpeg','.xlsx'):raise ValueError('Attach a field record or survey sheet')
+    if ext not in ('.pdf','.csv','.txt','.png','.jpg','.jpeg','.xlsx','.json','.geojson'):raise ValueError('Attach a field record or survey sheet')
     data=base64.b64decode(original['content'],validate=True)
     if not 0<len(data)<=15_000_000:raise ValueError('Attach a field record up to 15 MB')
     token=c.digest([hashlib.sha256(data).hexdigest(),form,ref['sha256']])
@@ -141,7 +174,8 @@ def attach(key,body):
     changed=not prior or prior.get('token')!=token
     if prior and changed:
         before,_=load(m,ref,c.read(c.ROOT/ref['path']))
-        if before['state']!='missing' or not supplements(c.read(c.ROOT/prior['form']['path']),form):
+        distinct_original=prior['source']['sha256']!=hashlib.sha256(data).hexdigest()
+        if before['state']!='missing' or not supplements(c.read(c.ROOT/prior['form']['path']),form,distinct_original):
             raise ValueError('Keep the scored original. Use a separate review edition for a different return.')
     folder.mkdir(exist_ok=True,parents=True)
     if not path.exists():path.write_bytes(data)

@@ -63,3 +63,17 @@ python examples/field_checks/event_replay.py score status/event_trial
 沿用上一节的封存事件目录和三份原始 PDF，把脚本改为 `examples/field_checks/bank_replay.py`，五个参数顺序相同。输出包含可导入结果页的逐岸原测线 CSV、外业任务 CSV 及对照原生端点的 JSON 记录。
 
 同机发版核查还需 New Madrid 盲测回放清单和 Pagosa 四个边界试算的中断续跑回执。在隔离副本运行 `python scripts/check_timed_field_release.py --help` 查看参数。保留回执所指项目相对路径和原生文件。命令复核盲测水位，按需补算一个变更后的边界，核验其余缓存工况，再读回两个交付包和两种语言的报告。重试时沿用同一输出目录。[实测复核操作说明](../../docs/FIELD_COVERAGE_CN.md)
+
+## 历史原件能核实到哪里
+
+* **East Fork。** RS 0301 在 6 月 12 日 17:00 的主槽过水面积为 25.08 m²，含副槽为 31.52 m²；6 月 20 日 15:35 分别为 23.21 和 26.91 m²。表 13 排除了浅漫滩过流，两次面积差均能证明副槽有水。逐岸流量仍需测流。表 3 在 RS 0000 记载 6 月 12 日 16:25 直接测得总流量 33.22 m³/s，表 5 给出该处按水位流量关系换算的逐时流量。冻结工况用的是 12:30 的 30.6 m³/s。核验全宽还需外侧测线定位、两岸水边、测量精度及测次对应流量。[USGS 原表 3、5、13](https://pubs.usgs.gov/of/1982/0359/report.pdf)
+* **Mercer Creek。** 历史测站表记载 North Branch Mercer Creek（Valley Creek）1951 年 2 月 2 日为 21.5 cfs。电子档同站同日为 22.0 cfs，仅列一项 “Imported Channel 1”。两份原件均保留，尚缺把测站和示例涵洞对应起来的定位依据。整处核验还需同一高程控制下的涵前及尾水记录、路脊剖面和同期路面独立测流。[测站原表第 121 页](https://pubs.usgs.gov/of/1989/0380/report.pdf) · [电子测流记录](https://api.waterdata.usgs.gov/ogcapi/v0/collections/field-measurements/items?monitoring_location_id=USGS-12119800&datetime=1951-02-01%2F1951-02-04&limit=10&f=json) · [分项记录](https://api.waterdata.usgs.gov/ogcapi/v0/collections/channel-measurements/items?monitoring_location_id=USGS-12119800&datetime=1951-02-01%2F1951-02-04&limit=10&f=json) · [涵洞原例](https://pubs.usgs.gov/of/1995/0137/report.pdf)
+* **New Madrid。** 表 4 在上游决口有两次入流测量，分别为 352,000 和 382,000 cfs。h17 至 h21 区间仍缺独立分股流量，保留原盲测评分和暂停工程交付的判定。[USGS 原表 4](https://pubs.usgs.gov/pp/1798e/pdf/pp1798e.pdf)
+
+**南达科他州 Elk Creek。** 2019 年 5 月 28 日第 238 号测次以涉水逐点测速实测路面流量 1.54 cfs。同次北、中、南三道涵洞分别记为 16.2、13.9 和 200 cfs。南涵测法标为“其他”，总流量 232 cfs 标为“混合”。整处模型验证仍需涵洞及路脊测量、统一高程控制、总流量独立依据和路面测流精度。另将以下两份原件保存为 `Elk_channel-measurements.json` 和 `Elk_field-measurements.json` 供回放。 [USGS 各分项原件](https://api.waterdata.usgs.gov/ogcapi/v0/collections/channel-measurements/items?monitoring_location_id=USGS-06424000&datetime=2019-05-28T00%3A00%3A00Z%2F2019-05-28T23%3A59%3A59Z&limit=100&f=json) · [总量及水尺原件](https://api.waterdata.usgs.gov/ogcapi/v0/collections/field-measurements/items?monitoring_location_id=USGS-06424000&datetime=2019-05-28T00%3A00%3A00Z%2F2019-05-28T23%3A59%3A59Z&limit=100&f=json)
+
+离线复核时，将上述四份 PDF 按顺序保存为 `EastFork_82_359.pdf`、`WA_inventory_89_380.pdf`、`Mercer_OFR_95_137.pdf` 和 `NewMadrid_PP1798E.pdf`。两份电子测流 JSON 分别保存为 `Valley_1951.json` 和 `Valley_channel-measurements.json`。在原生覆盖回放后运行下列命令。程序核对 PDF 指纹与电子测次，并为 8 次调查列出相邻整点的参考流量。
+
+```powershell
+.\.venv\Scripts\python.exe examples/field_checks/originals_followup.py C:\Survey\originals status\field_coverage\originals.json
+```

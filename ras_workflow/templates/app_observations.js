@@ -81,7 +81,7 @@ function renderBankSurvey(parent){
   const extent={WITHIN_SURVEY:tr('Inside','测线内'),OUTSIDE_LOCATED:tr('Outside','测线外'),OUTSIDE_UNBOUNDED:tr('Beyond limit','超出测线，仅有限界'),AT_SURVEY_END:tr('At end','在端点'),UNCERTAIN_EDGE:tr('Uncertain at end','端点附近，精度不足'),BOUND_ONLY:tr('Bound only','仅有界限'),UNKNOWN_AXIS:tr('Unknown axis','测线未对应')};
   output.replaceChildren();table(output,[tr('Profile / RS','工况／断面'),tr('Bank','岸侧'),tr('Measured / extent','水边／范围'),tr('Computed end','计算端点'),tr('Event / survey and flow times','事件／调查和测流时刻'),tr('Source','原件'),tr('Next action','下一步')],result.rows.map(r=>[
    r.profile+' / '+r.rs,r.side==='left'?tr('Left','左'):tr('Right','右'),r.edge+' '+r.axis_unit+' · '+extent[r.extent],
-   r.native_status+(Number.isFinite(r.native_depth_ft)?' ('+r.native_depth_ft.toFixed(2)+' ft)':''),[r.event,r.date,r.survey_time||'—',r.flow_time||'—',r.clock_basis].join(' · '),r.source,r.actions.map(a=>names[a]).join(' · ')]));
+   r.native_status+(Number.isFinite(r.native_depth_ft)?' ('+r.native_depth_ft.toFixed(2)+' ft)':''),[r.event,r.date,r.survey_time||'—',r.flow_time||'—',r.clock_basis].join(' · '),r.source,r.actions.map(a=>a==='PAIR'&&r.pair_details?tr(r.pair_details.en,r.pair_details.zh):names[a]).join(' · ')]));
   const csv=el('a',tr('Download per-bank field tasks','下载逐岸外业任务'));csv.download='bank-tasks.csv';csv.href='data:text/csv;base64,'+result.worksheet;output.append(csv);
   const located=result.rows.filter(r=>r.located);
   if(located.length){
@@ -124,6 +124,24 @@ function renderQuantityReturn(parent){
  const box=details(parent,'Compare a reserved field quantity','复核已登记的分流或道路观测');
  box.id='qa-tool-quantity-return';
  box.append(el('p',[spec.event,spec.date,spec.profile,'RS '+spec.rs,spec.side,spec.tolerance_cfs&&spec.tolerance_cfs+' cfs',spec.basis].filter(Boolean).join(' · ')));
+ if(target==='road_flow'){
+  const search=details(box,'Find USGS field records for this event','查找本事件的 USGS 现场记录');
+  const station=field(search,'quantity-usgs-station','USGS station number','USGS 测站号','');
+  const links=el('div');links.setAttribute('aria-live','polite');
+  station.addEventListener('input',()=>links.replaceChildren());
+  search.append(button('Show official record links','显示官方原件链接',()=>{
+   const id=station.value.trim().replace(/^USGS-/i,'');
+   if(!/^\d{8,15}$/.test(id))throw Error(tr('Enter the 8–15 digit USGS station number.','请输入 8 至 15 位 USGS 测站号。'));
+   const day=Date.parse(spec.date+'T00:00:00Z'),utc=ms=>new Date(ms).toISOString();
+   const query=new URLSearchParams({monitoring_location_id:'USGS-'+id,datetime:utc(day-86400000)+'/'+utc(day+2*86400000-1),limit:'100',f:'json'});
+   links.replaceChildren();
+   for(const [collection,label] of [['field-measurements',tr('Visit totals and stages','测次总流量与水位')],['channel-measurements',tr('Road and channel measurements','路面及分渠道测量')]]){
+    const a=el('a',label);a.href='https://api.waterdata.usgs.gov/ogcapi/v0/collections/'+collection+'/items?'+query;
+    a.target='_blank';a.rel='noopener noreferrer';const line=el('p');line.append(a);links.append(line);
+   }
+   links.append(el('p',tr('Results include the adjacent UTC dates. Match the crossing, visit ID, times and units. Check the named road channel and the total measurement method.','查询含相邻 UTC 日期。请核对涵洞位置、测次 ID、时刻、单位、路面分项名称和总流量测法。')));
+  }),links);
+ }
  const unit=field(box,'return-unit','Discharge unit','流量单位','cfs','select',[['cfs','cfs','cfs'],['m3/s','m³/s','m³/s']]);
  const total=field(box,'return-total','Total event discharge','实测事件总流量','','number');
  if(target==='overtopping')box.append(el('p',tr('If only wet/dry was observed, leave discharge blank. The occurrence is retained and model verification waits.','仅有路面干湿记录时，实测流量可留空。现场事实会保留，模型核验继续待办。')));
@@ -131,26 +149,42 @@ function renderQuantityReturn(parent){
  const flowAt=field(box,'quantity-flow-at','Total discharge measurement time','总流量测量时刻','');
  observedAt.placeholder=flowAt.placeholder='2026-06-12T12:30-06:00';
  box.append(el('p',[spec.window_start,spec.window_end].filter(Boolean).join(' — ')||tr('No time window was registered. Reserve another event for quantitative verification.','本版未冻结时段，新增定量验证请另行预留事件。')));
- let flow,accuracy,wet;
+ let method,flow,estimate,accuracy,wet;
  if(target==='overtopping'){
   wet=field(box,'crest-wet','Condition at the road crest','事件时路面低点情况','','select',[['','Select','请选择'],['yes','Wet','过水'],['no','Dry','未过水']]);
 
  }
  else{
-  flow=field(box,'return-discharge','Measured discharge at this location','该位置实测分流量','','number');
+  method=field(box,'return-method','What does the original record?','原件记录了什么？','','select',[
+   ['','Choose the evidence available','选择已有资料'],['direct_discharge','Directly measured component flow','独立实测分流量'],
+   ['total_only','Total discharge only','只有总流量'],['reconstructed_component','Reconstructed component flow','反算分流量']]);
+  flow=field(box,'return-discharge','Measured component flow','实测分流量','','number');
+  estimate=field(box,'return-estimate','Reconstructed component flow','反算分流量','','number');
   accuracy=field(box,'return-accuracy','Measurement uncertainty (blank if unknown)','测流不确定度（未知留空）','','number');
+  function updateFields(){
+   for(const [input,visible] of [[flow,method.value==='direct_discharge'],[accuracy,method.value==='direct_discharge'],[estimate,method.value==='reconstructed_component']]){
+    input.disabled=!visible;input.parentElement.hidden=!visible;
+    if(!visible)input.value='';
+   }
+  }
+  method.addEventListener('change',updateFields);updateFields();
+  box.append(el('p',tr('A total or reconstruction can be saved now. Add the direct road or overbank measurement later on this run.','只有总流量或反算值也可保存。取得路面或漫滩独立测流原件后，可在同一运行补录。')));
  }
  const totalMethod=field(box,'crest-total-method','Source of event discharge','事件总流量来源','unknown','select',[
-  ['unknown','Unknown or unavailable','未知或缺失'],['reconstruction','Hydraulic reconstruction','水力反算'],
+  ['unknown','Unknown or unavailable','未知或缺失'],['mixed','Mixed methods','混合测法'],['reconstruction','Hydraulic reconstruction','水力反算'],
   ['independent_measurement','Independent measured discharge','独立实测流量']]);
- const file=field(box,'quantity-original','Original field record','观测原件','','file');file.accept='.csv,.pdf,.txt,.png,.jpg,.jpeg,.xlsx';
- const agreed=check(box,'This original records a direct observation at the displayed event and location.','原件载有上列事件和位置的直接现场观测。',false,()=>{});
+ const file=field(box,'quantity-original','Original field record','观测原件','','file');file.accept='.csv,.pdf,.txt,.png,.jpg,.jpeg,.xlsx,.json,.geojson';
+ const agreed=check(box,'I checked the event, location and evidence type against this original.','我已对照原件核实事件、位置和资料类型。',false,()=>{});
  box.append(button('Compare with this native run','与本版原生结果对比',async()=>{
-  if(!agreed.checked||!file.files[0]||(wet?!wet.value:flow.value===''))throw Error(tr('Complete the observation and attach its field record.','请填写观测值、确认位置和事件，并附现场原件。'));
-  const observation={...spec,unit:unit.value,total:total.value===''?null:Number(total.value),method:wet?'timed_field_observation':'direct_discharge'};
+  const sourceMethod=wet?'timed_field_observation':method.value;
+  if(!agreed.checked||!file.files[0]||!sourceMethod||(wet&&!wet.value)||
+    (sourceMethod==='direct_discharge'&&flow.value==='')||(sourceMethod==='total_only'&&total.value==='')||
+    (sourceMethod==='reconstructed_component'&&estimate.value===''))throw Error(tr('Complete the fields for this evidence type and attach the original.','请填写此类资料对应的数值并附原件。'));
+  const observation={...spec,unit:unit.value,total:total.value===''?null:Number(total.value),method:sourceMethod};
   Object.assign(observation,{observed_at:observedAt.value.trim(),flow_at:flowAt.value.trim(),total_method:totalMethod.value});
   if(wet)observation.wet=wet.value==='yes';
-  else Object.assign(observation,{observed:Number(flow.value),uncertainty:accuracy.value===''?null:Number(accuracy.value)});
+  else if(sourceMethod==='direct_discharge')Object.assign(observation,{observed:Number(flow.value),uncertainty:accuracy.value===''?null:Number(accuracy.value)});
+  else if(sourceMethod==='reconstructed_component')observation.context_value=Number(estimate.value);
   const key=current.id,revision=current.revision,summary_hash=current.summary.sha256;
   const [original]=await encodeFiles([file.files[0]]);
   const r=await api('quantity-return',{id:key,revision,summary_hash,observation,original});await open(key);notify(tr(r.en,r.zh)+

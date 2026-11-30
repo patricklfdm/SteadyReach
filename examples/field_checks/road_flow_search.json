@@ -1,6 +1,8 @@
 {
   "quantity": "road discharge at a circular or box culvert during an observed overtopping event",
   "state": "AWAITING_INDEPENDENT_FIELD_RECORD",
+  "state_scope": "paired model validation with documented crossing geometry, road measurement accuracy and an independently supported event total",
+  "direct_road_measurement_found": "USGS-06424000, 2019-05-28, measurement 238",
   "qualifying_record": null,
   "required": [
     "opening and road-crest survey on the model datum",
@@ -10,6 +12,20 @@
     "native roadway flow from the same event"
   ],
   "candidates": [
+    {
+      "site": "Elk Creek near Roubaix, South Dakota, USGS-06424000",
+      "event": "2019-05-28",
+      "visit_id": "8a6c1b28-0e98-7412-e053-0100007fbdf2",
+      "source": "https://api.waterdata.usgs.gov/ogcapi/v0/collections/channel-measurements/items?monitoring_location_id=USGS-06424000&datetime=2019-05-28T00%3A00%3A00Z%2F2019-05-28T23%3A59%3A59Z&limit=100&f=json",
+      "total_original": "https://api.waterdata.usgs.gov/ogcapi/v0/collections/field-measurements/items?monitoring_location_id=USGS-06424000&datetime=2019-05-28T00%3A00%3A00Z%2F2019-05-28T23%3A59%3A59Z&limit=100&f=json",
+      "locator": "measurement 238, Road Overflow, North Culvert, Middle Culvert and South Culvert",
+      "road_discharge_cfs": 1.54,
+      "road_discharge_method": "wading, point velocity",
+      "reported_total_cfs": 232,
+      "total_method": "Mixed",
+      "road_uncertainty_cfs": null,
+      "evidence": "Direct roadway component documented. South Culvert's 200 cfs is classified as other_method. The visit does not establish the opening shapes and inverts, road profile tied to the event stages, or a quantitative road uncertainty. The source discovery does not qualify a native model."
+    },
     {
       "site": "Mercer Creek tributary, Bellevue",
       "source": "https://pubs.usgs.gov/wri/1998/4166/report.pdf",

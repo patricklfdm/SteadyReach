@@ -28,8 +28,10 @@ def run(folder,bed,mercer,wisconsin,dest):
         writer.writerow(dict(event=r['event'],profile=r['event']+'BASE',date=event['date'],rs=r['rs'],side=r['side'],
                              axis_unit='m',left_end=offsets[r['rs']],edge=r['measured_edge_m'],survey_time=r['survey_local_time'],
                              flow_time=event['flow_time'],flow=event['q_m3s'],flow_unit='m3/s',role='context',
-                             measurement_method='surveyed_edge',clock_basis='publication local time',source=f"USGS OFR 82-360 p. {r['survey_page']}"))
-    rows=bank_survey.inspect(stream.getvalue(),native,inputs['geometry'])
+                             measurement_method='surveyed_edge',total_method='rating_curve',clock_basis='publication local time',
+                             source=f"USGS OFR 82-360 p. {r['survey_page']}"))
+    from ras_workflow.validation_plan import station_flows
+    rows=bank_survey.inspect(stream.getvalue(),native,inputs['geometry'],flows=station_flows({'raw_hdf':sealed['native']}))
     for row,expected in zip(rows,result['east_fork']['rows'],strict=True):
         if (row['extent']!=expected['field_extent'] or row['native_status']!=expected['status'] or row['located']
                 or row['timing']!='DIFFERENT_TIME' or 'LOCATE' not in row['actions']):
