@@ -10,7 +10,7 @@
 
 ## 同机软件发版
 
-在干净隔离副本准备私有 JSON 清单。六个键为 `events`（East Fork 的 score.json）、`bed`（该河段的测量原件）、`mercer`、`wisconsin`（两处穿越原始报告）、`new_madrid`（冻结的原生结果与水位清单）及 `pagosa_resume`（真实中断续跑记录）。每项填写 `path` 和冻结原件的 `sha256`，路径可相对清单或使用绝对路径。项目及相关原生文件按登记的相对路径恢复。
+在干净隔离副本准备私有 JSON 清单。六个键为 `events`（East Fork 的 score.json）、`bed`（该河段的测量原件）、`mercer`、`wisconsin`（两处穿越原始报告）、`new_madrid`（冻结的原生结果与水位清单）及 `pagosa_resume`（真实中断续跑记录）。每项填写 `path` 和冻结原件的 `sha256`，路径可相对清单或使用绝对路径。项目及相关原生文件按登记的相对路径恢复。若新版引擎已变化，把当初计算用的对应代码原件保存在 East Fork 的 score.json 同目录下的 `registered_code/ras_workflow/`；回放校验原件指纹，仍用当前程序读取原生结果。
 
 运行 `python scripts/release_check.py --midway-fixture PRIVATE.json --edition-fixtures EDITIONS.json --field-fixture FIELD.json`。标准发版检查两种交付包、原生结果、中英文报告和历史实测结论。单独检查实测链路可用 `--field-only --field-fixture FIELD.json`。签名发行时向 `software_release.py build --qualification` 提供完整发版的 release.json。接收方用 `verify --require-qualification` 核对。记录包含代码提交、工具版本和文件指纹。工程签审、真人及跨机器验收单独管理。
 

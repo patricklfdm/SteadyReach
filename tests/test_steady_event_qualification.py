@@ -58,6 +58,17 @@ class SteadyWindowTest(TestCase):
 
     def test_csv_requires_explicit_time_and_consistent_station(self):
         with self.assertRaises(ValueError):samples(b'station,time,discharge,unit\ng,2024-01-01T01:00,10,cfs\n')
+    def test_archived_engine_is_verified_without_replacing_live_code(self):
+        from examples.field_checks.coverage_replay import registered_files
+        original=b'archived source'
+        directory=self.file.parent/'registered_code'/'ras_workflow';directory.mkdir(parents=True)
+        path=directory/'inputs.py';path.write_bytes(original)
+        ref=dict(path='ras_workflow/inputs.py',size_bytes=len(original),sha256=c.sha(path))
+        self.assertTrue(registered_files(self.file.parent,[ref]))
+        path.write_bytes(b'unknown edition')
+        self.assertFalse(registered_files(self.file.parent,[ref]))
+        self.assertFalse(registered_files(self.file.parent,[dict(ref,path='observations.json')]))
+
     def test_qualification_rejects_partial_and_changed_fixtures(self):
         folders=self.file.parent
         manifest=folders/'manifest.json'

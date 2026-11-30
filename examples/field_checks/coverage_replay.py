@@ -34,13 +34,25 @@ def crossing_report(path):
                 native_comparison=state,notes=dict(en=en,zh=zh),required=['original model and road survey','independent event discharge'])
 
 
+def registered_files(folder,records):
+    """Forecasts retain their original engine code, even as the release under test changes."""
+    for ref in records:
+        if c.intact([ref]):continue
+        name=Path(ref['path'])
+        if name.parent!=Path('ras_workflow') or name.suffix!='.py':return False
+        archived=c.safe_path(c.ROOT,folder/'registered_code'/name)
+        if not archived.is_file() or archived.stat().st_size!=ref['size_bytes'] or c.sha(archived)!=ref['sha256']:
+            return False
+    return bool(records)
+
+
 def run(folder,bed,mercer,wisconsin,dest):
     from scripts.published_crossings import audit
     spec=c.read(HERE/'event_geometry.json');history=c.read(HERE/'event_edges.json')
     need(c.sha(bed)==history['bed_sha256']==spec['sources']['bed'],'East Fork survey edition changed')
     need(c.sha(mercer)==spec['sources']['mercer'],'Mercer publication changed')
     reg=c.read(folder/'registration.json')
-    need(c.intact(reg['files']),'Registered model or source changed')
+    need(registered_files(folder,reg['files']),'Restore the registered originals and exact historical engine files under registered_code/')
     score(folder,reg,spec)
     original=c.read(folder/'score.json')
     rec=original['native']['river4'];scenario=c.read(c.ROOT/rec['inputs']['path'])['scenario']
