@@ -420,6 +420,7 @@ function renderFeasibility(parent,data,editable=false){
  if(data.use==='conditional_screening')card.append(el('p',tr('Suitable for a conditional screening run. Confirm the assumptions below before calculating.','当前可做条件性初筛。运算前请集中确认下列假设。')));
  const labels={scope:tr('Flow paths','过流路径'),flow:tr('Discharge','流量'),bed:tr('Submerged bed','水下河床'),
   datum:tr('Elevation datum','垂直基准'),boundary:tr('Boundary control','边界控制'),openings:tr('Culvert openings','涵洞开口'),
+  event_timing:tr('Event-day discharge','事件日流量'),steady_window:tr('Discharge during the observation window','观测时段的流量'),
   inverts:tr('Length and inverts','涵长和涵底'),independent_event:tr('Independent event','独立事件')};
  const statuses={available:tr('Specified','已说明'),missing:tr('Needed','待补'),review:tr('Check evidence','核对依据'),
   conditional:tr('Conditional','条件性'),conflict:tr('Conflict','冲突'),outside:tr('Outside scope','超出范围')};
@@ -453,7 +454,7 @@ function renderFeasibility(parent,data,editable=false){
   scopeFields(card,data.scope);
   const windows=[...(data.scope.validation_plan||[]),data.scope.quantity_protocol].filter(s=>s?.window_start&&(!s.role||s.role==='holdout'));
   if(current.model_type==='river'||windows.length){
-   const g=data.scope.event_hydrograph, box=details(card,'Check flood timing with a USGS discharge record','用 USGS 流量过程核对恒定流假设');
+   const g=data.scope.event_hydrograph, box=details(card,'Check timing with a discharge series','用流量过程核对恒定流假设');
    box.append(el('p',tr('Use a complete USGS discharge GeoJSON or a field CSV (station,time,discharge,unit). CSV timestamps need a UTC offset and units must be cfs or m3/s.','上传 USGS 完整流量 GeoJSON 或现场 CSV（station,time,discharge,unit）。CSV 时刻须含 UTC 时差，流量单位为 cfs 或 m3/s。')));
    const day=field(box,'method-day','Event date (UTC)','事件日期（UTC）',g?.day||'','date');
    const profiles=data.rows.find(r=>r.key==='flow')?.facts?.profiles||[];
@@ -471,7 +472,7 @@ function renderFeasibility(parent,data,editable=false){
     for(const s of windows){const old=selected(s);if(old){const label=s.event+' · RS '+s.rs+' · '+old.station;
      box.append(button('Remove series for '+label,'解除时序关联 '+label,async()=>{const id=current.id;await api('method-hydrograph',{id,revision:current.revision,remove_comparison:[s.profile,s.event,s.date,s.rs]});await open(id);}));
     }}
-    const file=field(box,'method-file','USGS continuous discharge file','USGS 连续流量文件','','file');file.accept='.json,.geojson,.csv';
+    const file=field(box,'method-file','Gauge or field discharge file','测站或现场流量文件','','file');file.accept='.json,.geojson,.csv';
     box.append(button('Check and save event hydrograph','核对并保存事件流量过程',async()=>{
      if(!file.files[0]||file.files[0].size>8000000)throw Error(tr('Select a GeoJSON or CSV under 8 MB.','请选择 8 MB 内的 GeoJSON 或 CSV。'));
      const p=usable.find(v=>v.id===prof.value),doc=(await encodeFiles(file.files))[0],id=current.id;
