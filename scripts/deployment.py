@@ -25,7 +25,7 @@ def idle(installation):
 
 def native_inventory(root):
     """Run inside the selected installed version to exercise its actual project readers."""
-    from ras_workflow import app_core as core,handoff
+    from ras_workflow import app_core as core,handoff,site_delivery
     from ras_workflow.delivery_pair import check
     from ras_workflow.qa import verified_profiles
     from ras_workflow.common import intact,ROOT,safe_path
@@ -60,6 +60,9 @@ def native_inventory(root):
                 receipt=handoff.bound_package(model)
                 if receipt:
                     roots=[safe_path(root,receipt[k]['path']) for k in ('complete','minimal')]
+                    # Older readers check model identity in check() but verify file inventories separately.
+                    if not hasattr(site_delivery,'verify_folder'):
+                        for folder in roots:site_delivery.verify(folder)
                     pair=check(*roots)
                     if pair['run_id']!=h['run_id']:raise ValueError('Project and delivery disagree: '+key)
                     entry['package_run']=pair['run_id']
