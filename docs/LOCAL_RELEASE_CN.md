@@ -10,7 +10,7 @@ python scripts/edition_release.py --fixtures status/edition_fixtures.json --out 
 
 中断后用同一输出目录续跑。验收会在 Midway 分别回传一端和两端模拟涵底记录，在 Pagosa 连续修订两次糙率，在 Merced 选回参考版。逐项比对真实结果页、DOCX、PDF 和离线交接首页的双语说明，并试验缺失 PDF、串版原生包、过期补测表和过期选版。独立事件检查回读两级原生预报和原件中的河段内水位，按冻结条件复核误差。New Madrid 的预期工程处置为**需调查**。
 
-整套标准同机发版使用 `scripts/release_check.py`，同时传入 `--midway-fixture <原件目录/fixture.json>` 和 `--edition-fixtures <三项目.json>`。缺少选版验收资料时，发版状态保持待处理。在隔离盘为原生结果及复制的交付包预留空间。退役副本时保留发版回执、已核对的交接包、登记资料及原生结果。
+整套标准同机发版使用 `scripts/release_check.py`，同时传入 `--midway-fixture <原件目录/fixture.json>`、`--edition-fixtures <三项目.json>` 和 `--field-fixture <实测清单.json>`。缺少选版验收资料时，发版状态保持待处理。在隔离盘为原生结果及复制的交付包预留空间。退役副本时保留发版回执、已核对的交接包、登记资料及原生结果。 [实测清单与适用范围](FIELD_QUALIFICATION_CN.md)
 
 标准发版会在 Pagosa 第一轮计算完整写盘后强制退出验收子进程，再从保存位置恢复。专项命令可在新输出目录加上 `--verify-restart` 复现此检查。回执中的 `restart` 记录退出码、复用的 HDF 和恢复时新建的唯一计算。
 
@@ -169,7 +169,7 @@ P4 发版检查包含完整 P3。沿用 P3 命令，增加 `--p4 --dexter-survey
 **同机发版必测。** 在独立检出目录准备 HEC-RAS、QGIS、PDF 转换器、Node.js 与 Edge 或 Chrome。下方命令先执行单元和页面回归，再用 Midway 原件分别实算 Q100 初版、道路补件修订版和湿端断面修订版。浏览器还会下载涵底索资单，暂停项目，将明确标注为假设的回传值导入独立草稿，然后对比选版、重开基准版并为选定的修订版生成交接目录。脱离项目的副本须能从双语入口打开文件，报告和原生 HDF 须匹配所选版本。缺件、文件被改、混入其他版本均须检出。缺少私有资料时发版检查保持待办。可用 `python -m unittest discover -s tests` 单测，加 `--packet <复核目录>` 检查 Siletz、East Fork 基准，或加 `--project <项目ID>` 记录试点指标。
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\release_check.py --midway-fixture D:\ReleaseInputs\Midway\fixture.json
+.\.venv\Scripts\python.exe scripts\release_check.py --field-fixture D:\ReleaseInputs\field.json --edition-fixtures D:\ReleaseInputs\editions.json --midway-fixture D:\ReleaseInputs\Midway\fixture.json
 ```
 
 **私有基准资料。** 清单和有使用权的原件放在 Git 之外的同一目录，每个文件条目含文件名 `file` 和 `sha256`。`originals` 为四张 JPG、地点 KMZ、StreamStats PDF。`supplement` 为原始道路备忘录 DOCX，`brief` 为随附场地说明 TXT。`terrain`、`terrain_source`、`aerial` 分别为缓存的 USGS DEM、含 `raster.sha256` 的原地形记录和 NAIP 航片。`picks.inlet` 和 `picks.outlet` 为此前判读的两个洞口中心（DEM 投影坐标）。浏览器只标记这两点，上下游外部锚点和断面完全由 DEM 生成。`spacing` 为假设的孔间壁宽（ft）。航片须覆盖整个出图范围；可用 `aerial_source` 条目绑定下载记录及栅格 SHA-256。浏览器在独立修订版中对照备忘录和两条道路剖面，一次采用六项关联输入。名义路宽用作有效越流宽度时保留假设标记。 验收记录见 `status/release_checks` 下的 `midway.json` 和 `release.json`。
@@ -187,7 +187,7 @@ P4 发版检查包含完整 P3。沿用 P3 命令，增加 `--p4 --dexter-survey
 在具备原生软件的独立检出目录中，指定 Midway 私有原件清单和冻结的独立实测复核包。命令会新建项目，检查 Python 和页面回归、Siletz 基准版及独立修订版、Midway 原件到交接的全程，以及收件人端的逐文件校验。
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\release_check.py --p2 --packet D:\ReleaseInputs\Independent_Review --midway-fixture D:\ReleaseInputs\Midway\fixture.json
+.\.venv\Scripts\python.exe scripts\release_check.py --field-fixture D:\ReleaseInputs\field.json --edition-fixtures D:\ReleaseInputs\editions.json --p2 --packet D:\ReleaseInputs\Independent_Review --midway-fixture D:\ReleaseInputs\Midway\fixture.json
 ```
 
 查看 `status/release_checks/<运行号>/release.json` 中的 `release_gate` 和两组测试状态。`fresh_benchmark.p2.field` 给出本次实算相对真实内点观测的偏差；同目录的 `midway.json` 记录采用的输入、各次计算和脱离项目后的目录校验。复算一致的项目仍可能超出实测调查门槛，独立签审状态另见 `engineering_approval`。
@@ -196,7 +196,7 @@ P4 发版检查包含完整 P3。沿用 P3 命令，增加 `--p4 --dexter-survey
 
 以本节命令生成的 `release.json` 为准。记录须同时包含 `release_gate = P3`、`status = SOFTWARE_CHECKS_PASSED`、`p3.status = PASSED`、`midway.status = PASSED` 及对应回执。P2 与单项命令可用于开发排错；真人试用和跨机器验收单独记录。Midway 原件入口还需要 `aerial_source` 的 SHA-256，以核对实际用于判读的航片。
 
-在已配置 HEC-RAS、QGIS、PDF 转换器和 Chromium 的仓库中运行 `python scripts/release_check.py --p3 --packet "<冻结复核目录>" --midway-fixture "<私有 fixture.json>" --transfer-survey "<另一地点的测量资料目录>"`。每次运行新建隔离项目。转移测试使用有实际几何、流量和原件的其他地点，私有资料保留在本机。检查覆盖冻结的 East Fork 留出事件、P2 完整链路，以及从首页开始的 Midway 缺资料、Siletz 实测对比和另一地点交接。从 `p3/journeys.json` 核查运行编号、交接目录和分步耗时。所记录时间是软件操作耗时，真人和第二台机器的验收另行安排。
+在已配置 HEC-RAS、QGIS、PDF 转换器和 Chromium 的仓库中运行 `python scripts/release_check.py --field-fixture field.json --edition-fixtures editions.json --p3 --packet "<冻结复核目录>" --midway-fixture "<私有 fixture.json>" --transfer-survey "<另一地点的测量资料目录>"`。每次运行新建隔离项目。转移测试使用有实际几何、流量和原件的其他地点，私有资料保留在本机。检查覆盖冻结的 East Fork 留出事件、P2 完整链路，以及从首页开始的 Midway 缺资料、Siletz 实测对比和另一地点交接。从 `p3/journeys.json` 核查运行编号、交接目录和分步耗时。所记录时间是软件操作耗时，真人和第二台机器的验收另行安排。
 
 要在离线条件下稳定复核另一地点的地图，增加 `--transfer-imagery "<同时含 Aerial.tif 和 acquisition.json 的目录>"`。Siletz 使用冻结复核资料中已校验的 NAIP 原件。
 
