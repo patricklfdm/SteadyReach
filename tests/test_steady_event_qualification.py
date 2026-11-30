@@ -50,6 +50,12 @@ class SteadyWindowTest(TestCase):
         self.file.write_text('changed')
         with self.assertRaises(ValueError):window.assessment(scope,self.spec,100)
         self.assertIsNone(window.assessment(scope,{'profile':'Q'},100))
+    def test_local_date_can_fall_entirely_on_next_utc_day(self):
+        from ras_workflow.method_review import describe
+        scope=self.source(self.samples([100]*3))
+        result=describe(self.file.read_bytes(),'2024-03-09','Q',100,scope['event_series'][0]['comparison'])
+        self.assertEqual((result['day'],result['station']),('2024-03-09','g'))
+
     def test_csv_requires_explicit_time_and_consistent_station(self):
         with self.assertRaises(ValueError):samples(b'station,time,discharge,unit\ng,2024-01-01T01:00,10,cfs\n')
     def test_qualification_rejects_partial_and_changed_fixtures(self):

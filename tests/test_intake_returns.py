@@ -36,6 +36,20 @@ class ReturnScope(unittest.TestCase):
         self.model['intake_source_notes']=[dict(note,role='source_metadata_note',source_key=['structure',self.original['sha256']])]
         self.assertEqual(assess(self.model,self.fields)['affected'],[{'key':self.key,'reason':'SOURCE_METADATA_CHANGED'}])
 
+    def test_legacy_boundary_type_requires_intact_native_cards_and_matching_slope(self):
+        from ras_workflow.return_scope import legacy_normal_depth
+        native=self.store('run/native_after/HDF',{'native':'test only'})
+        file=ROOT/native['path']
+        flow=file.parent.parent/'Model.f01'
+        flow.write_text('Boundary for River Rch & Prof#=River,Reach, 1\nDn Type= 3\nDn Slope=0.01000000\n')
+        self.store('run/manifest.json',{'run_id':'one','native_before':[item(flow)]})
+        ref=self.store('sealed/summary.json',{'hydraulics':{'run_id':'one','raw_hdf':native,'profiles':[{}]}})
+        fields={'g.boundary_slopes.downstream':{'value':.01}}
+        self.assertTrue(legacy_normal_depth(ref,fields,fields))
+        self.assertFalse(legacy_normal_depth(ref,fields,{'g.boundary_slopes.downstream':{'value':.02}}))
+        flow.write_text('Boundary for River Rch & Prof#=River,Reach, 1\nDn Type= 1\n')
+        self.assertFalse(legacy_normal_depth(ref,fields,fields))
+
     def test_other_edition_or_damaged_confirmation_requires_full_review(self):
         self.model['parent_revision']['project_id']='other'
         self.assertEqual(assess(self.model,self.fields)['mode'],'FULL_REVIEW')

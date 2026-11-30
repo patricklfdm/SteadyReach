@@ -29,6 +29,7 @@ def scope(data):
     if data.get('event_hydrograph'):
         from .method_review import validate
         result['event_hydrograph']=validate(data['event_hydrograph'])
+        if result['event_hydrograph'].get('comparison'):raise ValueError('Keep the station comparison associated with its event')
     if data.get('event_series'):
         from .method_review import validate
         from .steady_window import identity

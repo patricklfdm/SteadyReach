@@ -36,8 +36,9 @@ def build(summary, decision, scored, selected=(),bank_rows=None):
             comparison = f" Δ {delta:+.3f} ft / ±{r['tolerance_ft']:g} ft." if finite(delta) else ''
             if finite(uncertainty):
                 comparison += f" u = {uncertainty:g} ft."
-            add('stage',r['state'],name,r['rs'],site+' · Stage: '+en+'.'+comparison,
-                site+' · 水位：'+zh+'。'+comparison,event=r['event'],date=r['date'],flow_cfs=q,
+            window=r.get('steady_window') or {}
+            add('stage',r['state'],name,r['rs'],(site+' · Stage: '+en+'.'+comparison+' '+window.get('en','')).rstrip(),
+                (site+' · 水位：'+zh+'。'+comparison+' '+window.get('zh','')).rstrip(),event=r['event'],date=r['date'],flow_cfs=q,
                 residual_ft=delta,uncertainty_ft=uncertainty,tolerance_ft=r['tolerance_ft'])
         if (hyd.get('model_type') or config.get('model_type'))=='culvert':
             metrics=p.get('metrics') or {}

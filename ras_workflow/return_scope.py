@@ -12,6 +12,30 @@ def signature(f,base):
                        missing=f.get('missing'),basis_date=source.get('date')))
 
 
+def legacy_normal_depth(summary_ref,prior_fields,current):
+    """An older culvert review registered the slope before the type was a separate field."""
+    from pathlib import Path
+    import re
+    from .common import finite
+    key='g.boundary_slopes.downstream'
+    slope=prior_fields.get(key,{}).get('value')
+    if not finite(slope) or slope<=0 or current.get(key,{}).get('value')!=slope:
+        return False
+    hyd=read(ROOT/summary_ref['path']).get('hydraulics') or {}
+    hdf=hyd.get('raw_hdf')
+    if not hdf or not intact([hdf]):return False
+    manifest_path=safe_path(ROOT,hdf['path']).parent.parent/'manifest.json'
+    if not manifest_path.is_file():return False
+    manifest=read(manifest_path)
+    records=[r for r in manifest.get('native_before',[]) if re.fullmatch(r'.*\.f\d\d',r['path'],re.I)]
+    if manifest.get('run_id')!=hyd.get('run_id') or len(records)!=1 or not intact(records):return False
+    cards=(ROOT/records[0]['path']).read_text(encoding='latin1')
+    blocks=cards.split('Boundary for River Rch & Prof#=')[1:]
+    return len(blocks)==len(hyd.get('profiles',[])) and bool(blocks) and all(
+        re.findall(r'^Dn Type=\s*(\d+)\s*$',block,re.M)==['3'] and
+        re.findall(r'^Dn Slope=\s*([^\s]+)\s*$',block,re.M)==[f'{slope:.8f}'] for block in blocks)
+
+
 def assess(m,fields):
     returned=m.get('intake_return')
     if not returned:return None
@@ -36,10 +60,16 @@ def assess(m,fields):
         if h==terrain_hash and (field_kind(row['key'])=='terrain' or row.get('evidence_class')=='terrain_derived'):return True
         cited=parent_sources.get(h)
         return bool(cited and cited in str(row.get('basis') or ''))
+    current_fields={f['key']:f for f in fields}
     direct=set(returned['fields']);changed=[];retained=[]
     for row in fields:
         k=row['key'];before=old.get(k);reason=None
         if k in direct:reason='RETURNED'
+        elif (before is None and k=='g.boundaries.downstream.type' and m.get('model_type')=='culvert'
+              and row.get('value')=='normal_depth' and not row.get('answer') and not row.get('missing')
+              and legacy_normal_depth(summary,old,current_fields)):
+            retained.append(k)
+            continue
         elif before is None or signature(before,prior)!=signature(row,current):reason='VALUE_OR_SOURCE_CHANGED'
         elif any(uses_source(row,h) for _,h in updated):reason='SOURCE_METADATA_CHANGED'
         elif row.get('derived_update_available'):

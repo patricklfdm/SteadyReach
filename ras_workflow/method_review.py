@@ -100,15 +100,23 @@ def series(raw, day, profile, flow):
                 gap_utc=[t.isoformat() for t in longest] if longest else [])
 
 
+def describe(raw,day,profile,flow,comparison=None):
+    if not comparison:return series(raw,day,profile,flow)
+    from .steady_window import controls
+    rule=controls(comparison)
+    if day!=rule['date'] or not profile or not finite(flow) or flow<=0:
+        raise ValueError('Match the registered local date and flow / 核对登记的当地日期和流量')
+    station,series_id,_=samples(raw)
+    return dict(day=day,profile=profile,flow_cfs=flow,station=station,series=series_id,
+                source_sha256=hashlib.sha256(raw).hexdigest(),comparison=rule)
+
+
 def validate(spec):
     ref=spec['source']
     name=ref.get('path','')
     if not re.fullmatch(r'projects/[^/]+/hydrographs/[a-f0-9]{64}\.(?:json|csv)',name) or name.split('/')[-1].split('.')[0]!=ref.get('sha256') or not intact([ref]):
         raise ValueError('Restore the registered hydrograph / 请恢复相应的流量时序原件')
-    result=series(safe_path(ROOT,name).read_bytes(),spec['day'],spec['profile'],spec['flow_cfs'])
-    if spec.get('comparison'):
-        from .steady_window import controls
-        result['comparison']=controls(spec['comparison'])
+    result=describe(safe_path(ROOT,name).read_bytes(),spec['day'],spec['profile'],spec['flow_cfs'],spec.get('comparison'))
     return dict(result,source=ref)
 
 
@@ -119,7 +127,7 @@ def attach(key,body):
     if m['revision']!=body.get('revision') or m.get('summary') or m.get('active_project') or m.get('native_review'):
         raise ValueError('Open the editable project edition / 请打开可编辑的项目版本')
     scope=dict(m.get('production_scope') or {})
-    from .steady_window import identity,controls
+    from .steady_window import identity
     if body.get('remove_comparison'):
         key_to_remove=tuple(body['remove_comparison'])
         scope['event_series']=[s for s in scope.get('event_series',[]) if identity(s)!=key_to_remove]
@@ -129,9 +137,8 @@ def attach(key,body):
         raw=base64.b64decode(body['content'],validate=True)
         if not 0<len(raw)<=8_000_000:
             raise ValueError('Choose an event hydrograph under 8 MB / 请选择 8 MB 内的事件过程原件')
-        result=series(raw,body['day'],body['profile'],body['flow_cfs'])
-        if body.get('comparison'):
-            result['comparison']=controls(body['comparison'])
+        result=describe(raw,body['day'],body['profile'],body['flow_cfs'],body.get('comparison'))
+        if result.get('comparison'):
             targets=[*scope.get('validation_plan',[]),scope.get('quantity_protocol') or {}]
             if not any(s.get('window_start') and s.get('role','holdout')=='holdout' and
                        tuple(s.get(k) for k in ('profile','event','date','rs'))==identity(result) for s in targets):

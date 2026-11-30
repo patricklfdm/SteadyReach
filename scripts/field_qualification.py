@@ -55,7 +55,13 @@ def qualify(manifest,out,revision):
         raise ValueError('Release inputs or checkout changed during replay')
     pair=evidence['pagosa']['pair']
     folder=c.safe_path(ROOT,evidence['pagosa']['handoff'])
-    packages={k:sha(folder/k/'PACKAGE_MANIFEST.json') for k in ('Complete','Minimal')}
+    from ras_workflow.delivery_pair import verified_member
+    packages={}
+    for kind in ('Complete','Minimal'):
+        inventory=folder/kind/'PACKAGE_MANIFEST.json'
+        for entry in read(inventory)['files']:
+            verified_member(inventory.parent,entry['path'],entry['sha256'])
+        packages[kind]=sha(inventory)
     madrid=read(out/'new_madrid.json')
     result=dict(schema=1,status='PASSED',git_commit=revision,sources=fingerprints,tools=tools,
         east_fork_wet_ends=evidence['east_fork_wet_ends'],road_discharge=evidence['road_discharge_validation'],
