@@ -102,7 +102,7 @@ def assessment(target, summary, profile, planned, limits, studies, field_check=N
             caption+='独立现场核验待完成。'
     details={}
     if field_check and field_check['kind']==target and field_check['profile']==name:
-        for k in ('event','date','location','observed_wet','modeled_cfs','total_method','source'):
+        for k in ('event','date','location','observed_wet','modeled_cfs','total_method','observed_at','flow_at','source'):
             if field_check.get(k) is not None:details[k]=field_check[k]
         location=field_check.get('location') or {}
         where=' · '.join(str(x) for x in (field_check.get('event'),field_check.get('date'),('RS '+str(location['rs'])) if 'rs' in location else None) if x)

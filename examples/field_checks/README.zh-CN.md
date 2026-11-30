@@ -57,3 +57,9 @@ python examples/field_checks/event_replay.py score status/event_trial
 ```powershell
 .\.venv\Scripts\python.exe examples/field_checks/coverage_replay.py status/events C:\Survey\EastForkBed1980.pdf C:\Survey\Mercer.pdf C:\Survey\Wisconsin.pdf status/field_coverage
 ```
+
+### 有时段的实测复核
+
+沿用上一节的封存事件目录和三份原始 PDF，把脚本改为 `examples/field_checks/bank_replay.py`，五个参数顺序相同。输出包含可导入结果页的逐岸原测线 CSV、外业任务 CSV 及对照原生端点的 JSON 记录。
+
+同机发版核查还需 New Madrid 盲测回放清单和 Pagosa 四个边界试算的中断续跑回执。在隔离副本运行 `python scripts/check_timed_field_release.py --help` 查看参数。保留回执所指项目相对路径和原生文件。命令复核盲测水位，按需补算一个变更后的边界，核验其余缓存工况，再读回两个交付包和两种语言的报告。重试时沿用同一输出目录。[实测复核操作说明](../../docs/FIELD_COVERAGE_CN.md)

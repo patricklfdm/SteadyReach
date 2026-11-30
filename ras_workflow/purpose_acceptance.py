@@ -35,7 +35,7 @@ def criteria(raw):
     return result
 
 
-def evaluate(summary, events=(), comparison=None, studies=(), quantity_check=None):
+def evaluate(summary, events=(), comparison=None, studies=(), quantity_check=None, bank_surveys=()):
     scope = summary.get('configuration',{}).get('production_scope') or {}
     from .validation_plan import score,usable,STATES
     planned=score(summary,events)
@@ -269,6 +269,10 @@ def evaluate(summary, events=(), comparison=None, studies=(), quantity_check=Non
                     quantity['state']='missing'
                     quantity['en']+=' Confirm both floodplain limits before adopting this result.'
                     quantity['zh']+=' 采用本结果前请先核实两岸漫滩覆盖。'
+            for field in bank_surveys:
+                if target in ('river_stage','overbank_split') and field['profile']==p['profile_id'] and field['pending']:
+                    if quantity['state']=='met':quantity['state']='missing'
+                    quantity['en']+=' '+field['en'];quantity['zh']+=' '+field['zh']
             quantity_rows.append(quantity)
             if target in ('river_stage','headwater'):
                 tool='rescore-stages' if any(r['role']=='holdout' and r['profile']==p['profile_id'] for r in planned) else 'revision'
@@ -284,7 +288,7 @@ def evaluate(summary, events=(), comparison=None, studies=(), quantity_check=Non
     allowed=PURPOSE[purpose]
     localized=any(r.get('stations') or r.get('excluded') or r.get('control_stations') for r in use_rows)
     from .evidence_extent import build
-    evidence=build(summary,dict(purpose=purpose,criteria=rules),planned,quantity_rows,banks)
+    evidence=build(summary,dict(purpose=purpose,criteria=rules),planned,quantity_rows,banks)+list(bank_surveys)
     return dict(state=state,purpose=purpose,criteria=rules,rows=rows,use_limits=use_rows,evidence_extent=evidence,
                 en=labels[state][0]+' · '+allowed[0]+(' · See the station-specific limits.' if localized else ''),
                 zh=labels[state][1]+' · '+allowed[1]+(' · 请按断面适用范围引用。' if localized else ''),

@@ -82,7 +82,8 @@ def number(value,label,low=None,high=None):
 def create(body):
     from .inputs import template
     from .feasibility import scope
-    project_scope = scope(body.get('production_scope', {}))
+    from .event_timing import register
+    project_scope = register(scope(body.get('production_scope', {})),{})
     title=str(body.get('title','')).strip()
     if not title or len(title)>160:raise ValueError('Enter a project name / 请填写项目名称')
     route=body.get('route','coordinates')
@@ -188,7 +189,9 @@ def update(key,body):
         if intent.get('delivery_template'):
             from .delivery_templates import validate
             validate(intent['delivery_template'], m['model_type'])
-        m['production_scope'] = scope_update(m.get('production_scope',{}),intent)
+        from .event_timing import register
+        previous=m.get('production_scope',{})
+        m['production_scope'] = scope_update(previous,register(intent,previous))
     allowed={'native_length_unit','vertical_datum','horizontal_crs','dem_vertical_unit','dem_vertical_datum'}
     values=body.get('metadata',{})
     if set(values)-allowed:raise ValueError('Unknown metadata fields')

@@ -65,7 +65,7 @@ class ObservationTests(unittest.TestCase):
 
     def test_template_and_malformed_csv(self):
         header=(Path(obs.__file__).parent/'templates/observation-template.csv').read_text().strip()
-        self.assertEqual(tuple(header.split(',')),obs.COLUMNS)
+        self.assertEqual(tuple(header.split(',')),(*obs.COLUMNS,*obs.FIELDS))
         buf=io.StringIO();w=csv.DictWriter(buf,fieldnames=obs.COLUMNS);w.writeheader();w.writerow(self.row)
         self.assertEqual(obs.parse('\ufeff'+buf.getvalue()),[self.row])
         for text in (header,header+',source\n',header+'\nx,1',buf.getvalue().rstrip()+',extra'):

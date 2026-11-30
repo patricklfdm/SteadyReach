@@ -67,11 +67,48 @@ function renderRiverObservations(parent){
  for(const result of current.observed_events||[]){const group=details(box,'Computed event '+result.event.date,'已计算事件 '+result.event.date);showRows(result.rows,group);}
 }
 
+function renderBankSurvey(parent){
+ const panel=details(parent,'Check surveyed water edges by bank','按岸核对实测水边');
+ panel.id='qa-tool-bank-survey';
+ const identity={id:current.id,revision:current.revision,summary_hash:current.summary.sha256};
+ panel.append(el('p',tr('Use one bank per CSV row. The axis increases from the left bank looking downstream. Enter the survey coordinate of the modeled left endpoint. Both clocks must use the same stated basis.','CSV 每行一岸，站距沿面向下游的左岸至右岸递增。left_end 填计算断面左端在原测线上的桩号。两个时刻使用同一时间基准。')));
+ const header='profile,event,date,rs,side,edge,axis_unit,left_end,survey_time,flow_time,clock_basis,source,crs,left_x,left_y,right_x,right_y,accuracy_m,role,measurement_method,total_method,edge_uncertainty,flow,flow_unit';
+ const link=el('a',tr('Download blank bank survey','下载逐岸测表模板'));link.href='data:text/csv;charset=utf-8,'+encodeURIComponent(header+'\r\n');link.download='bank-survey.csv';panel.append(link);
+ const file=field(panel,'bank-survey-csv','Survey worksheet (CSV)','逐岸调查表（CSV）','','file');file.accept='.csv';
+ const output=el('div');output.setAttribute('aria-live','polite');let draft;
+ const names={LOCATE:tr('Locate both survey ends','补两端定位'),TIME:tr('Check survey and flow times','查观测和测流时刻'),PAIR:tr('Verify frozen event and precision','核实冻结事件和精度'),SURVEY:tr('Survey outer ground and connections','补外侧地形和连通性'),REVIEW:tr('Review adjacent sections','复核相邻断面')};
+ function show(result){
+  const extent={WITHIN_SURVEY:tr('Inside','测线内'),OUTSIDE_LOCATED:tr('Outside','测线外'),OUTSIDE_UNBOUNDED:tr('Beyond limit','超出测线，仅有限界'),AT_SURVEY_END:tr('At end','在端点'),UNCERTAIN_EDGE:tr('Uncertain at end','端点附近，精度不足'),BOUND_ONLY:tr('Bound only','仅有界限'),UNKNOWN_AXIS:tr('Unknown axis','测线未对应')};
+  output.replaceChildren();table(output,[tr('Profile / RS','工况／断面'),tr('Bank','岸侧'),tr('Measured / extent','水边／范围'),tr('Computed end','计算端点'),tr('Event / survey and flow times','事件／调查和测流时刻'),tr('Source','原件'),tr('Next action','下一步')],result.rows.map(r=>[
+   r.profile+' / '+r.rs,r.side==='left'?tr('Left','左'):tr('Right','右'),r.edge+' '+r.axis_unit+' · '+extent[r.extent],
+   r.native_status+(Number.isFinite(r.native_depth_ft)?' ('+r.native_depth_ft.toFixed(2)+' ft)':''),[r.event,r.date,r.survey_time||'—',r.flow_time||'—',r.clock_basis].join(' · '),r.source,r.actions.map(a=>names[a]).join(' · ')]));
+  const csv=el('a',tr('Download per-bank field tasks','下载逐岸外业任务'));csv.download='bank-tasks.csv';csv.href='data:text/csv;base64,'+result.worksheet;output.append(csv);
+  const located=result.rows.filter(r=>r.located);
+  if(located.length){
+   const values=located;
+   const choice=field(output,'bank-survey-map','Located bank observation','已定位岸侧观测','0','select',values.map((r,i)=>[String(i),[r.profile,'RS '+r.rs,r.side,r.date,r.survey_time].join(' · '),[r.profile,'RS '+r.rs,r.side==='left'?'左岸':'右岸',r.date,r.survey_time].join(' · ')]));
+   output.append(button('Locate on section map','在断面图上定位',()=>{const r=values[Number(choice.value)];openGuidanceTool('atlas');document.getElementById('qa-tool-atlas')?.dispatchEvent(new CustomEvent('steadyreach-inspect-section',{detail:{rs:r.rs,profile:r.profile}}));}));
+   if(result.saved&&document.getElementById('qa-tool-coverage'))output.append(button('Preview this bank only','仅预览所选岸侧',()=>{
+    const r=values[Number(choice.value)];if(r.native_status!=='WET'||!r.paired||!['OUTSIDE_UNBOUNDED','OUTSIDE_LOCATED','AT_SURVEY_END'].includes(r.extent))throw Error(tr('Select a matched, located observation reaching or extending beyond the wet end.','请选择水边达到或超出湿端，且定位、流量和时刻均已匹配的观测。'));
+    openGuidanceTool('coverage');document.getElementById('qa-tool-coverage').dispatchEvent(new CustomEvent('steadyreach-bank-scope',{detail:r}));
+   }));
+  }
+ }
+ file.onchange=()=>{draft=null;output.replaceChildren();};
+ panel.append(button('Preview survey checks','预览逐岸核查',async()=>{
+  if(!file.files[0]||file.files[0].size>2000000)throw Error(tr('Select a bank CSV up to 2 MB.','请选择不超过 2 MB 的逐岸 CSV。'));
+  const csv=await file.files[0].text();const result=await api('bank-survey',{...identity,csv});draft={csv,token:result.token};show(result);
+  output.append(button('Save reviewed worksheet','保存核对过的测表',async()=>{if(!draft)return;await api('bank-survey',{...identity,...draft,save:true});await open(identity.id);notify(tr('Worksheet saved. Refresh packages before handoff.','已保存测表，交接前请刷新交付包。'));}));
+ }),output);
+ if(current.bank_survey_returns?.length)panel.append(button('Open saved field tasks','打开已存外业任务',async()=>show(await api('bank-survey',{...identity,history:true}))));
+}
+
 function renderStageReturn(parent){
  const box=details(parent,'Rescore reserved stages on this run','在本次原生结果上复核预留水位');
  box.id='qa-tool-rescore-stages';
  box.append(el('p',tr('Use the registered event, date and interior station. Confirm measured discharge, datum, units and source. The original run ID is retained.','使用算前登记的事件、日期和内点断面，核对实测流量、基准、单位和原件。评分沿用原运行号。')));
  const template=el('a',tr('Download observation CSV header','下载观测 CSV 表头'));template.href='observation-template.csv';template.download='observations.csv';box.append(template);
+ box.append(el('p',tr('For a registered time window, include observed_at and flow_at with UTC offsets. Use direct_stage and independent_measurement only when documented by the field record.','按原件填写 observed_at、flow_at（带 UTC 时差）。直接水位填 measurement_method=direct_stage，独立测流填 total_method=independent_measurement。')));
  const file=field(box,'stage-return-file','Measured stages CSV','实测水位 CSV','','file');file.accept='.csv,text/csv';
  box.append(button('Check measurements and rescore','核对观测并重新评分',async()=>{
   const selected=file.files[0];if(!selected||selected.size>2000000)throw Error(tr('Select a CSV up to 2 MB.','请选择不超过 2 MB 的 CSV。'));
@@ -90,23 +127,29 @@ function renderQuantityReturn(parent){
  const unit=field(box,'return-unit','Discharge unit','流量单位','cfs','select',[['cfs','cfs','cfs'],['m3/s','m³/s','m³/s']]);
  const total=field(box,'return-total','Total event discharge','实测事件总流量','','number');
  if(target==='overtopping')box.append(el('p',tr('If only wet/dry was observed, leave discharge blank. The occurrence is retained and model verification waits.','仅有路面干湿记录时，实测流量可留空。现场事实会保留，模型核验继续待办。')));
- let flow,accuracy,wet,totalMethod;
+ const observedAt=field(box,'quantity-observed-at','Field observation date and time','现场观测日期时间','');
+ const flowAt=field(box,'quantity-flow-at','Total discharge measurement time','总流量测量时刻','');
+ observedAt.placeholder=flowAt.placeholder='2026-06-12T12:30-06:00';
+ box.append(el('p',[spec.window_start,spec.window_end].filter(Boolean).join(' — ')||tr('No time window was registered. Reserve another event for quantitative verification.','本版未冻结时段，新增定量验证请另行预留事件。')));
+ let flow,accuracy,wet;
  if(target==='overtopping'){
   wet=field(box,'crest-wet','Condition at the road crest','事件时路面低点情况','','select',[['','Select','请选择'],['yes','Wet','过水'],['no','Dry','未过水']]);
-  totalMethod=field(box,'crest-total-method','Source of event discharge','事件总流量来源','unknown','select',[
-   ['unknown','Unknown or unavailable','未知或缺失'],['reconstruction','Hydraulic reconstruction','水力反算'],
-   ['independent_measurement','Independent measured discharge','独立实测流量']]);
+
  }
  else{
   flow=field(box,'return-discharge','Measured discharge at this location','该位置实测分流量','','number');
   accuracy=field(box,'return-accuracy','Measurement uncertainty (blank if unknown)','测流不确定度（未知留空）','','number');
  }
+ const totalMethod=field(box,'crest-total-method','Source of event discharge','事件总流量来源','unknown','select',[
+  ['unknown','Unknown or unavailable','未知或缺失'],['reconstruction','Hydraulic reconstruction','水力反算'],
+  ['independent_measurement','Independent measured discharge','独立实测流量']]);
  const file=field(box,'quantity-original','Original field record','观测原件','','file');file.accept='.csv,.pdf,.txt,.png,.jpg,.jpeg,.xlsx';
  const agreed=check(box,'This original records a direct observation at the displayed event and location.','原件载有上列事件和位置的直接现场观测。',false,()=>{});
  box.append(button('Compare with this native run','与本版原生结果对比',async()=>{
-  if(!agreed.checked||!file.files[0]||(!wet&&total.value==='')||(wet?!wet.value:flow.value===''))throw Error(tr('Complete the observation and attach its field record.','请填写观测值、确认位置和事件，并附现场原件。'));
+  if(!agreed.checked||!file.files[0]||(wet?!wet.value:flow.value===''))throw Error(tr('Complete the observation and attach its field record.','请填写观测值、确认位置和事件，并附现场原件。'));
   const observation={...spec,unit:unit.value,total:total.value===''?null:Number(total.value),method:wet?'timed_field_observation':'direct_discharge'};
-  if(wet)Object.assign(observation,{wet:wet.value==='yes',total_method:totalMethod.value});
+  Object.assign(observation,{observed_at:observedAt.value.trim(),flow_at:flowAt.value.trim(),total_method:totalMethod.value});
+  if(wet)observation.wet=wet.value==='yes';
   else Object.assign(observation,{observed:Number(flow.value),uncertainty:accuracy.value===''?null:Number(accuracy.value)});
   const key=current.id,revision=current.revision,summary_hash=current.summary.sha256;
   const [original]=await encodeFiles([file.files[0]]);

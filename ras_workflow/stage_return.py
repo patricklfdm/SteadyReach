@@ -5,13 +5,14 @@ from . import common as c
 from .river_observations import COLUMNS, parse
 from .survey_events import profile_rows, merge_holdouts
 from .validation_plan import score, station_flows
+from .event_timing import FIELDS
 
 
 def accepted(text,summary):
     raw=parse(text)
     scope=summary['configuration'].get('production_scope') or {}
     plan=[r for r in scope.get('validation_plan',[]) if r['role']=='holdout' and r['date'] not in scope.get('calibration_dates',[])]
-    buf=io.StringIO();writer=csv.DictWriter(buf,fieldnames=[*COLUMNS,'profile'])
+    buf=io.StringIO();writer=csv.DictWriter(buf,fieldnames=[*COLUMNS,*FIELDS,'profile'])
     writer.writeheader()
     for row in raw:
         profiles={r['profile'] for r in plan if (r['event'],r['date'])==(row['event'],row['date'])}
@@ -25,7 +26,7 @@ def accepted(text,summary):
         rs=(row.get('location') or {}).get('rs')
         matches=[r for r in scored if (r['profile'],r['rs'],r['event'],r['date'])==(row['profile'],rs,row['event'],row['date'])]
         if row.get('issues') or len(matches)!=1 or matches[0]['count']!=1 or matches[0]['state'] in ('BOUNDARY','CALIBRATION'):
-            raise ValueError('Check station, role, datum, discharge and source against the frozen run / 请核对冻结版测点、用途、基准、流量及原件 '+str(row.get('issues') or rs))
+            raise ValueError('Check station, role, datum, observation and discharge times, and independent measurement methods / 请核对测点、用途、基准、观测与测流时刻及独立测量方法 '+str(row.get('issues') or rs))
     return rows
 
 
@@ -38,6 +39,9 @@ def supplement(existing, incoming):
                 for key in ('observed_ft','uncertainty_ft'):
                     if c.finite(old.get(key)) and (not c.finite(new.get(key)) or abs(old[key]-new[key])>1e-6):
                         raise ValueError('Preserve the scored observation. Submit a corrected reading on a separate revision / 请在独立修订版提交更正的读数或精度')
+                for key in ('observed_at','flow_at','measurement_method','total_method','flow_cfs'):
+                    if old.get(key) not in (None,'','unknown') and old[key]!=new.get(key):
+                        raise ValueError('Keep the original observation time, method and flow. Submit corrections on a separate revision / 请在独立修订版更正原观测时刻、方法或流量')
     return merge_holdouts(existing,incoming)
 
 
@@ -62,7 +66,17 @@ def attach(key,body):
     summary=c.read(c.ROOT/ref['path']);text=body['csv']
     incoming=accepted(text,summary)
     current,_=collect(c.ROOT/ref['path'],summary)
-    supplement(current.get('events',[]),incoming)
+    prior=current.get('events',[])
+    scope=summary['configuration'].get('production_scope') or {}
+    for row in incoming:
+        rs=row['location']['rs']
+        plan=next(p for p in scope['validation_plan'] if p['role']=='holdout' and p['rs']==rs and
+                  all(p[k]==row[k] for k in ('profile','date','event')))
+        if not plan.get('window_start') and not any(old.get('role')=='holdout' and
+                (old.get('location') or {}).get('rs')==rs and all(old.get(k)==row.get(k) for k in
+                ('profile','date','event','observed_ft','uncertainty_ft','flow_cfs','source')) for old in prior):
+            raise ValueError('Reserve a time window in a new edition before scoring a new reading / 新实测需在独立版本预留比对时段')
+    supplement(prior,incoming)
     import hashlib
     payload=text.encode('utf8');digest=hashlib.sha256(payload).hexdigest()
     path=core.folder(key)/'observations'/digest/'stage_return.csv'

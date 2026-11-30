@@ -4,7 +4,7 @@ import io
 from pathlib import Path
 
 from .common import ROOT, intact, read, sha
-from .river_observations import COLUMNS, datum, screen
+from .river_observations import COLUMNS, datum, screen, valid_header
 from .revision_inputs import bound_inputs, station_key
 
 
@@ -30,7 +30,7 @@ def published_series(folder):
 
 def profile_rows(content,summary,filename='observed_profiles.csv'):
     reader = csv.DictReader(io.StringIO(content.lstrip('\ufeff')))
-    if set(reader.fieldnames or []) != set(COLUMNS) | {'profile'} or len(reader.fieldnames) != len(COLUMNS)+1:
+    if not valid_header(reader.fieldnames,('profile',)):
         raise ValueError('observed_profiles.csv requires the observation template plus profile.')
     groups = {}
     for index,raw in enumerate(reader,1):

@@ -102,6 +102,10 @@ def collect(summary_path, summary):
         from .stage_return import merge
         data['events'],extra=merge(summary,ref,data.get('events',[]),model['scored_stage_returns'])
         sources.extend(extra)
+    if model.get('bank_survey_returns'):
+        from .bank_survey import current as bank_returns, brief
+        bank_rows,extra=bank_returns(model,summary,ref)
+        data['bank_surveys']=brief(bank_rows);sources.extend(extra)
     if model.get('verified_quantity_return'):
         from .quantity_return import load as load_quantity
         data['quantity_check'],extra=load_quantity(model,ref,summary)

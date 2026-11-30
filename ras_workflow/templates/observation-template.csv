@@ -1,1 +1,1 @@
-event,date,role,kind,x,y,horizontal_crs,elevation,unit,vertical_datum,gage_zero,flow,flow_unit,vertical_uncertainty,horizontal_uncertainty_m,source
+event,date,role,kind,x,y,horizontal_crs,elevation,unit,vertical_datum,gage_zero,flow,flow_unit,vertical_uncertainty,horizontal_uncertainty_m,source,observed_at,flow_at,total_method,measurement_method

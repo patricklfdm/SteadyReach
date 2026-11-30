@@ -1,0 +1,38 @@
+{
+  "quantity": "road discharge at a circular or box culvert during an observed overtopping event",
+  "state": "AWAITING_INDEPENDENT_FIELD_RECORD",
+  "qualifying_record": null,
+  "required": [
+    "opening and road-crest survey on the model datum",
+    "direct road discharge, time and accuracy",
+    "independent total discharge and time",
+    "predeclared window, station and tolerance",
+    "native roadway flow from the same event"
+  ],
+  "candidates": [
+    {
+      "site": "Mercer Creek tributary, Bellevue",
+      "source": "https://pubs.usgs.gov/wri/1998/4166/report.pdf",
+      "locator": "printed pp. 32–36",
+      "evidence": "Current-meter total discharge, headwater and tailwater. Road elevation and road discharge unavailable.",
+      "road_discharge_cfs": null
+    },
+    {
+      "site": "McCarthy Creek at FR 184, Wisconsin",
+      "event": "July 2016",
+      "source": "https://research.fs.usda.gov/download/treesearch/69399.pdf",
+      "locator": "site 13, tables 3.2 and 4.2",
+      "evidence": "Overtopping documented at an aluminum box. Published 172 cfs roadway flow is a reconstruction.",
+      "road_discharge_cfs": null
+    },
+    {
+      "site": "East Fork Cheyenne Creek tributary at SH 354, Texas",
+      "event": "1965-06-25",
+      "source": "https://library.ctr.utexas.edu/digitized/texasarchive/phase1/85-2.pdf",
+      "locator": "table 2 and printed p. 44, historical station 7-2274.6",
+      "catalog": "https://waterdata.usgs.gov/monitoring-location/USGS-07227460/",
+      "evidence": "Multiple-box site. Published 2,260 cfs is the indirect total peak. The station inventory lists no field-measurement data types. Seek the original component sheets and method if available.",
+      "road_discharge_cfs": null
+    }
+  ]
+}

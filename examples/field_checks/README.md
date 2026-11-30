@@ -59,3 +59,9 @@ After scoring the same-year event runs, execute the following in that checkout. 
 ```powershell
 .\.venv\Scripts\python.exe examples/field_checks/coverage_replay.py status/events C:\Survey\EastForkBed1980.pdf C:\Survey\Mercer.pdf C:\Survey\Wisconsin.pdf status/field_coverage
 ```
+
+### Timed field review
+
+Use the same sealed event directory and original PDFs as the preceding coverage replay. Run `examples/field_checks/bank_replay.py` with the same five arguments. It produces the original-axis input for the bank-survey panel, a per-bank task CSV and an auditable JSON comparison with the native section ends.
+
+The same-host release check also takes a sealed New Madrid replay and the receipt of a paused and resumed four-case Pagosa boundary batch. In an isolated checkout run `python scripts/check_timed_field_release.py --help` for the file arguments. Keep the project paths and native-file fingerprints from those receipts. The command checks the blind stages, prepares one changed Pagosa trial when needed, verifies the remaining cached cases, and reads both packages and both report languages. Use the release output directory for retries. [Field review instructions](../../docs/FIELD_COVERAGE_EN.md)

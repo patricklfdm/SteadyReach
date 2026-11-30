@@ -7,15 +7,18 @@ from ras_workflow.validation_plan import scope_update
 class FieldDeliveryTests(unittest.TestCase):
     def setUp(self):
         self.spec=dict(event='Field 1', date='2000-01-01', profile='Flood', rs='30',
-                       tolerance_cfs=2., basis='Pre-agreed test threshold')
+                       tolerance_cfs=2., basis='Pre-agreed test threshold',window_start='2000-01-01T12:00:00+00:00',
+                       window_end='2000-01-01T12:15:00+00:00')
         self.p=dict(profile_id='Flood',flow_cfs=20.,headwater_rs='40',metrics={},qa={'wet_edges':[]})
         self.scope=dict(purpose='review',flow_paths='single',delivery_quantity='road_flow',quantity_protocol=self.spec)
         self.summary=dict(configuration=dict(production_scope=self.scope),
                           hydraulics=dict(profiles=[self.p]))
-        self.form=dict(self.spec,method='direct_discharge',unit='cfs',total=20.,observed=5.,uncertainty=.5)
+        self.form=dict(self.spec,method='direct_discharge',unit='cfs',total=20.,observed=5.,uncertainty=.5,
+                       total_method='independent_measurement',observed_at=self.spec['window_start'],flow_at=self.spec['window_end'])
 
     def compare(self):
         with patch.object(quantity_return,'verified_profiles',return_value={'Flood':{'40':10.}}), \
+             patch.object(quantity_return,'station_flows',return_value={('Flood','40'):20.}), \
              patch.object(quantity_return,'bound_inputs',return_value=({},dict(structure={'rs':30}),[])):
             return quantity_return.compare(self.summary,self.form)
 
@@ -27,6 +30,14 @@ class FieldDeliveryTests(unittest.TestCase):
             feasibility.scope(dict(self.scope,delivery_quantity='headwater'))
         self.assertTrue(scope_update({},self.scope)['validation_protocol_active'])
 
+    def test_same_day_other_peak_and_missing_flow_origin_cannot_pass(self):
+        self.p['metrics']['roadway_flow_software_cfs']=5.
+        for change in [dict(observed_at='2000-01-01T19:00:00Z'),dict(total_method=None),dict(total_method='reconstruction')]:
+            prior=self.form.copy();self.form.update(change)
+            self.assertEqual(self.compare()['state'],'missing');self.form=prior
+        self.form['role']='boundary'
+        with self.assertRaises(ValueError):self.compare()
+
     def test_road_readback_and_independent_method(self):
         self.assertEqual(self.compare()['state'],'missing')
         self.p['metrics']['roadway_flow_software_cfs']=5.5
@@ -37,6 +48,14 @@ class FieldDeliveryTests(unittest.TestCase):
         self.assertEqual(self.compare()['state'],'exceeded')
         self.form['method']='reconstruction'
         with self.assertRaises(ValueError):self.compare()
+
+    def test_direct_partial_measurement_waits_for_matching_total(self):
+        self.p['metrics']['roadway_flow_software_cfs']=5.
+        for total in (None,30.):
+            self.form['total']=total
+            row=self.compare()
+            self.assertEqual(row['state'],'missing')
+            self.assertNotIn('Residual',row['en'])
 
     def test_event_identity_and_only_direct_wet_dry(self):
         self.form['date']='2000-01-02'
@@ -81,6 +100,7 @@ class FieldDeliveryTests(unittest.TestCase):
         self.spec.update(side='left',rs='40')
         self.form.update(side='left',rs='40',observed=5.)
         with patch('ras_workflow.lateral_coverage.hydraulic_context',return_value={40.:(11.,.25,.01)}):
+            self.p['flow_cfs']=40.
             self.assertEqual(self.compare()['state'],'met')
             self.form['side']='right'
             with self.assertRaises(ValueError):self.compare()
@@ -91,3 +111,5 @@ class FieldDeliveryTests(unittest.TestCase):
         self.assertEqual(stage_return.supplement([old],[supplemented]),[supplemented])
         for change in [dict(uncertainty_ft=.05),dict(observed_ft=5.2),dict(uncertainty_ft=None)]:
             with self.assertRaises(ValueError):stage_return.supplement([supplemented],[dict(supplemented,**change)])
+        timed=dict(supplemented,observed_at='2000-01-01T12:00Z')
+        with self.assertRaises(ValueError):stage_return.supplement([timed],[dict(timed,observed_at='2000-01-01T12:01Z')])

@@ -335,6 +335,7 @@ function renderResultTools(parent,delivery){
  renderNextReview(parent);
  const advanced=details(parent,'Investigate the results and compare scenarios','深入核查结果与比较工况');
  if(current.model_type==='river'&&!current.native_review){renderWarningStudy(advanced);renderFloodplain(advanced);renderRiverComparison(advanced);renderRiverObservations(advanced);renderFieldFeedback(advanced);}
+ if(current.model_type==='river'&&!current.native_review)renderBankSurvey(advanced);
  if(current.production_scope?.validation_plan?.some(r=>r.role==='holdout')&&!current.native_review)renderStageReturn(advanced);
  if(current.production_scope?.quantity_protocol&&!current.native_review)renderQuantityReturn(advanced);
  renderCheckBatch(advanced);
@@ -391,9 +392,14 @@ function renderCoverage(parent){
  box.append(el('small',tr('These are search and computation bounds. New exterior terrain uses the existing overbank roughness assumption. Review floodplain connectivity and material suitability before confirming.',
   '以上为搜索及计算上限。新增外部地形沿用已采用的漫滩糙率假设，确认前请判断过流连通性与材料适用性。')));
  let proposal=null;
- const preview=el('div');
+ const preview=el('div'),scopeNote=el('p');box.append(scopeNote);
+ let bankScope=pending?current.pending_study_plan.policy?.survey_bank:null;
+ const resetBank=button('Check all wet ends','检查所有湿端',()=>{bankScope=null;proposal=null;preview.replaceChildren();describe();});
+ box.append(resetBank);
+ const describe=()=>{scopeNote.textContent=bankScope?[bankScope.profile,'RS '+bankScope.rs,bankScope.side==='left'?tr('Left bank','左岸'):tr('Right bank','右岸')].join(' · '):'';resetBank.hidden=!bankScope;};describe();
+ box.addEventListener('steadyreach-bank-scope',event=>{bankScope=event.detail;describe();proposal=null;preview.replaceChildren();notify(tr('Bank selected. Preview within the width limit.','已选择岸侧，可按宽度上限生成预览。'));});
  box.append(button('Preview bounded wet-end repair','预览限定范围内的湿端修订',async()=>{
-  proposal=await api('study-prepare',{id:current.id,revision:current.revision,kind:'coverage',maximum_rounds:Number(rounds.value),maximum_width_ft:Number(width.value)});
+  proposal=await api('study-prepare',{id:current.id,revision:current.revision,kind:'coverage',survey_bank:bankScope,maximum_rounds:Number(rounds.value),maximum_width_ft:Number(width.value)});
   current.pending_study=proposal.entry;current.pending_study_plan=proposal.plan;current.coverage_preview=proposal.preview;
   showProposal();notify(tr('Preview saved. Review the extent and assumptions, then confirm once.','预览已保存。核对范围与假设后，集中确认一次即可。'));
  }),preview);
@@ -414,6 +420,7 @@ function renderCoverage(parent){
    for(const bank of row.bank_stations_ft)svgEl(svg,'line',{x1:px(bank),x2:px(bank),y1:25,y2:190,stroke:'#b83b29','stroke-dasharray':'5 3'});
    svgEl(svg,'text',{x:55,y:215}).textContent=tr('Width / elevation in ft. Blue is preceding water level.','宽度／高程单位 ft。蓝线为上轮水位。');
   }
+  if(p.survey_bank)preview.append(el('p',tr('Selected bank and checked neighbors','所选岸侧及已核相邻断面')+' · RS '+p.survey_bank.rs+' '+p.survey_bank.side+' · '+p.checked_neighbors.join(', ')+(p.reason?' · '+p.reason:'')));
   if(p.unresolved.length)preview.append(el('p',tr('Fixed-direction proposals still leave these locations for review — ','保持方向的建议仍有以下位置待复核 — ')+p.unresolved.map(r=>'RS '+r.rs).join(', '),'warning'));
   preview.append(el('p',tr('The batch stops when ends are dry, the limit is reached, no compatible extension is available, or a computation fails. Original samples, bank plan positions, section directions, flows, boundaries and roughness are checked each round. Other hydraulic findings remain for review.',
    '端点高于水位、达到轮数上限、没有可用延伸或计算失败时停止。每轮核验原内部采样、岸站实际位置、断面方向、流量、边界及糙率。其他水力问题继续保留待复核。')));

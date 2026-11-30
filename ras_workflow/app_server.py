@@ -230,6 +230,9 @@ def create():
                     elif route=='river-observations':
                         from .river_observations import import_table
                         result=import_table(key,body)
+                    elif route=='bank-survey':
+                        from .bank_survey import submit
+                        result=submit(key,body)
                     elif route=='quantity-return':
                         from .quantity_return import attach
                         result=attach(key,body)

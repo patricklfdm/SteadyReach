@@ -12,6 +12,7 @@ from .common import ROOT, intact, item, read, save, unique_id
 from .revision_inputs import bound_inputs, station_key
 from .result_atlas import native_rows
 from .qa_review import load_summary
+from .event_timing import FIELDS
 
 COLUMNS = ('event','date','role','kind','x','y','horizontal_crs','elevation','unit','vertical_datum',
            'gage_zero','flow','flow_unit','vertical_uncertainty','horizontal_uncertainty_m','source')
@@ -125,7 +126,8 @@ def screen(records,summary,event=None):
             profile=event['profile'] if event_match else next(iter(profiles))
             n=native[profile,location['rs']]
             calc=float(np.interp(location['station_ft'],n['station_ft'],n['elevation_ft'])) if kind=='bed' else n['wse_ft']
-        results.append(dict(line=idx,event=row.get('event'),date=row.get('date'),kind=kind,role=role,source=row.get('source'),
+        timing={k:row[k] for k in FIELDS if row.get(k)}
+        results.append(dict(**timing,line=idx,event=row.get('event'),date=row.get('date'),kind=kind,role=role,source=row.get('source'),
             raw_elevation=row.get('elevation'),raw_unit=row.get('unit'),gage_zero=row.get('gage_zero'),
             location=location,observed_ft=z,observed_datum=row.get('vertical_datum'),model_datum=geom['vertical_datum'],
             flow_cfs=q,uncertainty_ft=uncertainty*factor if uncertainty is not None and factor else None,
@@ -147,7 +149,7 @@ def holdout_stages(rows):
 def parse(text):
     if not isinstance(text,str) or len(text)>2_000_000:raise ValueError('Use a UTF-8 CSV up to 2 MB')
     reader=csv.DictReader(io.StringIO(text.lstrip('\ufeff')))
-    if set(reader.fieldnames or [])!=set(COLUMNS) or len(reader.fieldnames)!=len(COLUMNS):
+    if not valid_header(reader.fieldnames):
         raise ValueError('Use the supplied CSV header / 请使用下载模板的完整表头')
     records=[]
     for row in reader:
@@ -156,6 +158,12 @@ def parse(text):
         if len(records)>2000:raise ValueError('Maximum 2,000 observations per CSV')
     if not records:raise ValueError('The CSV has no data rows / 表内没有观测记录')
     return records
+
+
+def valid_header(names, extra=()):
+    cols=set(names or [])
+    required=set(COLUMNS)|set(extra)
+    return required<=cols<=required|set(FIELDS) and len(cols)==len(names or [])
 
 
 def import_table(key,body):

@@ -2,6 +2,7 @@
 from datetime import date
 from .common import finite
 from .revision_inputs import station_key
+from . import event_timing
 
 ROLES={'holdout','calibration','boundary'}
 STATES={
@@ -23,6 +24,8 @@ def normalize(rows):
             if not isinstance(val,str) or not val.strip() or len(val)>500:raise ValueError('Supply event field / 请填写事件字段 '+k)
             event[k]=val.strip()
         event['date']=date.fromisoformat(event['date']).isoformat()
+        event.update(event_timing.window(row))
+        if row.get('timing_required') is True:event['timing_required']=True
         event['rs']=station_key(event['rs'])
         limit=row.get('tolerance_ft')
         if event['role'] not in ROLES or not finite(limit) or limit<0:raise ValueError('Invalid role or station tolerance / 用途或水位容差无效')
@@ -96,7 +99,8 @@ def score(summary,events,flows=None):
         elif spec['role']=='calibration' or spec['date'] in retired or any(e.get('role')=='calibration' for e in matches):row['state']='CALIBRATION'
         elif len(matches)==1:
             e=matches[0];z=e.get('observed_ft');modeled=e.get('model_ft');q=e.get('flow_cfs')
-            if (e.get('role')=='holdout' and e.get('kind') in ('stage','gage_height') and not e.get('issues') and
+            timed=not (spec.get('window_start') or spec.get('timing_required')) or (event_timing.matched(spec,e) and e.get('measurement_method')=='direct_stage')
+            if (timed and e.get('role')=='holdout' and e.get('kind') in ('stage','gage_height') and not e.get('issues') and
                 finite(row['flow_cfs']) and finite(q) and abs(q-row['flow_cfs'])<=max(.002,q*1e-7) and
                 finite(z) and finite(modeled) and finite(e.get('residual_ft')) and abs((modeled-z)-e['residual_ft'])<1e-5):
                 delta=modeled-z;u=e.get('uncertainty_ft');row.update(residual_ft=delta,uncertainty_ft=u,count=1)
@@ -120,6 +124,7 @@ def revision_roles(model,config,geometry):
     exposed={r['date'] for r in evidence.get('events',[]) if r.get('role') in ('holdout','calibration') and r.get('observed_ft') is not None}
     if evidence.get('quantity_check'):
         exposed.add(evidence['quantity_check']['date'])
+    for r in evidence.get('bank_surveys',[]):exposed.update(r['dates'])
     if not exposed:return scope
     def hydraulics(c,g):
         scenarios=[{k:v for k,v in s.items() if k in ('id','channel_n','overbank_n','culvert_n','flow_regime')} |
@@ -148,6 +153,7 @@ def usable(rows,scope):
             key=(e.get('profile'),e.get('event'),e.get('date'),(e.get('location') or {}).get('rs'))
             if key[2] in retired:role='calibration'
             elif (plan or scope.get('validation_protocol_active')) and not any((p['profile'],p['event'],p['date'])==key[:3] and key[3] is not None and
-                        station_key(key[3])==p['rs'] and p['role']=='holdout' for p in plan):role='context'
+                        station_key(key[3])==p['rs'] and p['role']=='holdout' and (not (p.get('window_start') or p.get('timing_required')) or
+                        (event_timing.matched(p,e) and e.get('measurement_method')=='direct_stage')) for p in plan):role='context'
         selected.append(dict(e,role=role))
     return selected

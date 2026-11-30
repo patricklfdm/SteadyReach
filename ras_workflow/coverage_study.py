@@ -24,7 +24,7 @@ def controls(policy):
     return rounds, float(width)
 
 
-def validate_extension(previous, current, sampler, maximum):
+def validate_extension(previous, current, sampler, maximum, bank=None):
     """Independently enforce the confirmed extent-only changes and real DEM samples."""
     if {k: v for k, v in previous.items() if k != 'cross_sections'} != {
             k: v for k, v in current.items() if k != 'cross_sections'}:
@@ -43,6 +43,11 @@ def validate_extension(previous, current, sampler, maximum):
             raise ValueError('Explicit roughness subdivisions require exterior material review')
         a, b = np.asarray(old['cutline_xy'], float)
         c, d = np.asarray(new['cutline_xy'], float)
+        if bank:
+            from .revision_inputs import station_key
+            same_end=np.array_equal(b,d) if bank['side']=='left' else np.array_equal(a,c)
+            if station_key(old['rs'])!=bank['rs'] or not same_end:
+                raise ValueError('A single-bank trial changed another bank or section / 单侧修订改变了其他岸侧或断面')
         direction = (b-a)/np.linalg.norm(b-a)
         left, right = float(np.dot(a-c, direction)), float(np.dot(d-b, direction))
         if min(left, right) < -1e-8 or not np.allclose(c, a-left*direction, atol=1e-8, rtol=0) or not np.allclose(d, b+right*direction, atol=1e-8, rtol=0):
@@ -74,19 +79,32 @@ def validate_extension(previous, current, sampler, maximum):
         raise ValueError('Coverage repair created a spatial conflict')
 
 
-def proposal(geometry, summary, sampler, maximum):
+def proposal(geometry, summary, sampler, maximum, bank=None):
     from .qa_locator import collect
     if not is_river(geometry):
         raise ValueError('Automatic coverage batches currently support continuous river reaches')
     if not sampler.crs.equals(CRS.from_user_input(geometry['horizontal_crs'])) or sampler.datum != geometry['vertical_datum']:
         raise ValueError('Coverage batch DEM and geometry CRS/datum must match')
     water = {}
-    for row in collect(summary['hydraulics'])['rows']:
+    rows=collect(summary['hydraulics'])['rows']
+    for row in rows:
         if row['left_excess_ft'] > 0 or row['right_excess_ft'] > 0:
             station = float(row['rs'])
             water[station] = max(water.get(station, float('-inf')), row['wse_ft'])
-    result = repair(geometry, sampler, water, maximum, allow_rotation=False)
-    validate_extension(geometry, result['geometry'], sampler, maximum)
+    if bank:
+        from .bank_survey import extend_one
+        result=extend_one(geometry,sampler,maximum,bank,rows)
+        from .revision_inputs import station_key
+        for row in rows:
+            for side in ('left','right'):
+                if row[side+'_excess_ft']<=0:continue
+                chosen=(row['profile'],station_key(row['rs']),side)==(bank['profile'],bank['rs'],bank['side'])
+                if not chosen or not result['changes']:
+                    result['unresolved'].append(dict(rs=row['rs'],profile=row['profile'],side=side,
+                           reason=result.get('reason','NO_EXTENSION') if chosen else 'OUTSIDE_SELECTED_BANK'))
+    else:
+        result = repair(geometry, sampler, water, maximum, allow_rotation=False)
+    validate_extension(geometry, result['geometry'], sampler, maximum,bank)
     result.update(wet_sections=sorted(water, reverse=True),
                   water_levels_ft={str(key): value for key, value in water.items()})
     return result
@@ -105,7 +123,13 @@ def prepare(model, body):
     if summary['configuration'] != config:
         raise ValueError('Coverage baseline configuration changed after computation')
     sampler = Sampler(summary['terrain'], config['terrain']['vertical_unit'], geometry['vertical_datum'])
-    preview = proposal(geometry, summary, sampler, policy['maximum_width_ft'])
+    sources=[]
+    bank=body.get('survey_bank')
+    if bank is not None:
+        from .bank_survey import current, selected
+        rows,sources=current(model,summary,model['summary'])
+        policy['survey_bank']=selected(rows,bank)
+    preview = proposal(geometry, summary, sampler, policy['maximum_width_ft'],policy.get('survey_bank'))
     folder = core.folder(model['id'])/'studies'/unique_id()/'prepared'
     save(folder/'initial_preview.json', preview)
     save(folder/'specification.json', dict(type='coverage_repair', **policy,
@@ -117,7 +141,7 @@ def prepare(model, body):
         status='DRAFT_REQUIRES_REVIEW', created_utc=utc(), policy=policy,
         source_project=item(path), source_geometry=item(path.parent/config['geometry']),
         initial_preview=item(folder/'initial_preview.json'), specification=item(folder/'specification.json'),
-        source_inputs=dependencies(path, config), evidence=[model['summary'], item(folder/'initial_preview.json')],
+        source_inputs=dependencies(path, config), evidence=[model['summary'], item(folder/'initial_preview.json'),*sources],
         cases=[], measurement_topics=[], engineering_acceptance='NOT_ASSESSED')
     save(folder/'study.json', plan)
     model['pending_study'] = item(folder/'study.json')
@@ -131,6 +155,12 @@ def case_configuration(plan, dest, number):
     config.update(title=config['title']+' / coverage repair '+str(number), geometry='geometry.json', authorization=None)
     config['scenarios'] = [s for s in config['scenarios'] if s['id'] == plan['scenario_id']]
     config.setdefault('delivery', {})['enabled'] = False
+    if plan.get('policy',{}).get('survey_bank'):
+        used=plan['policy']['survey_bank']['date']
+        scope=config.setdefault('production_scope',{})
+        scope['calibration_dates']=sorted(set(scope.get('calibration_dates',[]))|{used})
+        if scope.get('validation_plan'):
+            scope['validation_plan']=[dict(r,role='calibration') if r.get('role')=='holdout' and r['date']==used else r for r in scope['validation_plan']]
     for field in ('reference_results', 'benchmark_preparation', 'configuration_approval', 'section_workflow'):
         config.pop(field, None)
     for field in ('raster', 'provenance'):
@@ -206,7 +236,7 @@ def run(sp, plan, rp, review, timeout):
         _, summary, _ = load_summary(ROOT/plan['evidence'][0]['path'])
         sampler = Sampler(summary['terrain'], config['terrain']['vertical_unit'], geometry['vertical_datum'])
         for number in range(1, rounds+2):
-            preview = proposal(geometry, summary, sampler, maximum)
+            preview = proposal(geometry, summary, sampler, maximum,plan['policy'].get('survey_bank'))
             if not preview['wet_sections']:
                 journal['status'] = 'COVERAGE_RESOLVED_REVIEW_REQUIRED'
                 break
@@ -260,14 +290,14 @@ def analyze(study_path, review_path, save_result=True):
         raise ValueError('Coverage baseline evidence changed')
     rows, comparisons = [], []
     records = {r['id']: r for r in journal['cases']}
-    initial = proposal(geometry, summary, sampler, maximum)
+    initial = proposal(geometry, summary, sampler, maximum,plan['policy'].get('survey_bank'))
     rows.append(dict(id='saved_baseline', summary=source, reused_baseline=True,
                      wet_sections=initial['wet_sections'], diagnostics=_diagnostic_summary(summary),
                      section_count=len(geometry['cross_sections'])))
     for number, case in enumerate(journal['prepared_cases'], 1):
         if case['id'] != 'repair_'+str(number) or number > plan['policy']['maximum_rounds']:
             raise ValueError('Coverage cases exceed the confirmed sequence')
-        expected = proposal(geometry, summary, sampler, maximum)
+        expected = proposal(geometry, summary, sampler, maximum,plan['policy'].get('survey_bank'))
         if not intact([case['draft'], case['geometry'], case['proposal']]):
             raise ValueError('Coverage prepared case changed')
         if read(ROOT/case['proposal']['path']) != expected or read(ROOT/case['geometry']['path']) != expected['geometry']:
@@ -282,14 +312,14 @@ def analyze(study_path, review_path, save_result=True):
         comparison = compare(source['path'], current['path'], None)
         comparisons.append(dict(case=case['id'], **comparison))
         geometry = expected['geometry']
-        next_preview = proposal(geometry, summary, sampler, maximum)
+        next_preview = proposal(geometry, summary, sampler, maximum,plan['policy'].get('survey_bank'))
         rows.append(dict(id=case['id'], status='COMPUTED', summary=current,
                          section_count=len(geometry['cross_sections']), changes=expected['changes'],
                          wet_sections=next_preview['wet_sections'], diagnostics=_diagnostic_summary(summary),
                          max_wse_change_ft=max((r['max_matched_xs_delta_wse_ft'] for r in comparison['rows']), default=None)))
         sources += evidence
         source = current
-    final = proposal(geometry, summary, sampler, maximum)
+    final = proposal(geometry, summary, sampler, maximum,plan['policy'].get('survey_bank'))
     failed = [r['id'] for r in rows if r.get('status') in ('FAILED', 'BLOCKED', 'IN_PROGRESS')]
     if failed:
         status = 'INCOMPLETE'

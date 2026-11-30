@@ -110,7 +110,7 @@ function renderFinalReview(){
   const names={river_stage:['High-flow reach stages','高流量河段水位'],overbank_split:['Overbank flow split','漫滩分流'],headwater:['Approach water level','涵前水位'],overtopping:['Road overtopping occurrence','道路是否漫顶'],road_flow:['Road discharge','道路越流量']};
   conditions.append(el('strong',tr(...names[scope.delivery_quantity])));
   const q=scope.quantity_protocol;
-  if(q)conditions.append(el('p',[q.event,q.date,q.profile,'RS '+q.rs,q.side,q.tolerance_cfs&&q.tolerance_cfs+' cfs',q.basis].filter(Boolean).join(' · ')));
+  if(q)conditions.append(el('p',[q.event,q.date,q.window_start,q.window_end,q.profile,'RS '+q.rs,q.side,q.tolerance_cfs&&q.tolerance_cfs+' cfs',q.basis].filter(Boolean).join(' · ')));
  }
  conditions.append(el('p',c?tr('These conditions are tied to this edition.','以下条件随本版输入冻结。'):tr('Conditions have not been agreed. Set them in project preparation to assess delivery.','尚未约定条件，可返回项目准备页面设置。')));
  if(scope.delivery_template&&deliveryTemplates[scope.delivery_template]){
@@ -122,7 +122,7 @@ function renderFinalReview(){
   ...(c.site_geometry?[[tr('Field geometry','场地几何'),tr('Source required','须有来源')]]:[]),
   ...(c.min_freeboard_ft!=null?[[tr('Road margin','道路余高'),'≥ '+c.min_freeboard_ft+' ft']]:[]),
   ...(c.event?[[c.event+(c.rs?' · RS '+c.rs:''),'≤ '+c.max_residual_ft+' ft']]:[]),...(c.basis?[[tr('Basis','依据'),c.basis]]:[])]);
- if(scope.validation_plan?.length)table(conditions,[tr('Event / date','事件／日期'),'RS',tr('Profile','工况'),tr('Role','用途'),tr('Limit (ft)','限值（ft）')],scope.validation_plan.map(r=>[r.event+' · '+r.date,r.rs,r.profile,r.role,r.tolerance_ft]));
+ if(scope.validation_plan?.length)table(conditions,[tr('Event / date','事件／日期'),'RS',tr('Profile','工况'),tr('Role','用途'),tr('Limit (ft)','限值（ft）'),tr('Event window','登记时段')],scope.validation_plan.map(r=>[r.event+' · '+r.date,r.rs,r.profile,r.role,r.tolerance_ft,[r.window_start,r.window_end].filter(Boolean).join(' — ')||'—']));
  for(const n of review.boundary_notices||[])screen.append(el('p',n.profile+' · RS '+n.rs+' · '+tr(n.en,n.zh),'warning'));
  const returned=review.return_scope,scoped=returned?.mode==='CHANGES_ONLY';
  if(scoped){const box=el('section',undefined,'card');box.id='return-scope';screen.append(box);box.append(el('h2',tr('Review changes from the field return','集中确认本次补资料的变化')),el('p',returned.affected.length+tr(' affected · ',' 项受影响 · ')+returned.retained.length+tr(' previously confirmed inputs carried forward',' 项沿用原确认')));
@@ -264,6 +264,9 @@ function scopeFields(parent,scope,atHome=false){
   qFields[k]=field(qProtocol,'qcheck-'+k,en,zh,previous[k]??'',type);
  }
  qFields.side=field(qProtocol,'qcheck-side','Measured overbank','实测漫滩侧',previous.side||'left','select',[['left','Left','左侧'],['right','Right','右侧']]);
+ for(const [k,en,zh] of [['window_start','Event window start','事件时段开始'],['window_end','Event window end','事件时段结束']]){
+  qFields[k]=field(qProtocol,'qcheck-'+k,en,zh,previous[k]||'');qFields[k].placeholder='2026-06-12T12:30-06:00';
+ }
  function showQuantity(){
   quantityHelp();
   const k=quantity?.value;qProtocol.parentElement.hidden=!['overbank_split','road_flow','overtopping'].includes(k);
@@ -331,10 +334,13 @@ function scopeFields(parent,scope,atHome=false){
  for(const [k,en,zh,type] of [['profile','Profile ID','工况 ID','text'],['event','Event ID','事件 ID','text'],['date','Event date','事件日期','date'],['rs','River station','断面 RS','number'],['tolerance_ft','Investigation tolerance (ft)','调查容差（ft）','number'],['basis','Source of the tolerance','容差依据','text']])input[k]=field(grid,'validation-'+k,en,zh,'',type);
  input.role=field(grid,'validation-role','Observation use','观测用途','holdout','select',[['holdout','Independent holdout','独立验证'],['calibration','Used to choose or tune inputs','已用于选择或调整参数'],['boundary','Boundary control','边界控制']]);
  const display=el('div');protocol.append(display);
+ for(const [k,en,zh] of [['window_start','Event window start','事件时段开始'],['window_end','Event window end','事件时段结束']]){
+  input[k]=field(grid,'validation-'+k,en,zh,'');input[k].placeholder='2026-06-12T12:30-06:00';
+ }
  function eventRows(){return JSON.parse(stored.value);}
  function writeEvents(rows){stored.value=JSON.stringify(rows);stored.dispatchEvent(new Event('input',{bubbles:true}));showEvents();}
  function showEvents(){display.replaceChildren();for(const [i,row] of eventRows().entries()){
-  const line=el('p',row.event+' · '+row.date+' · '+row.profile+' · RS '+row.rs+' · '+row.role+' · '+row.tolerance_ft+' ft ');
+  const line=el('p',[row.event,row.date,row.window_start,row.window_end,row.profile,'RS '+row.rs,row.role,row.tolerance_ft+' ft'].filter(Boolean).join(' · '));
   line.append(button('Remove','移除',()=>writeEvents(eventRows().filter((v,j)=>j!==i))));
   if(row.role==='holdout')line.append(button('Used for tuning','已用于调参',()=>writeEvents(eventRows().map((r,j)=>j===i?{...r,role:'calibration'}:r))));
   display.append(line);
@@ -366,6 +372,8 @@ function scopeFields(parent,scope,atHome=false){
    const spec={};for(const k of ['event','profile','date','rs','basis'])spec[k]=qFields[k].value.trim();
    if(quantity.value==='overbank_split')spec.side=qFields.side.value;
    if(quantity.value!=='overtopping')spec.tolerance_cfs=Number(qFields.tolerance_cfs.value);
+   for(const k of ['window_start','window_end'])if(qFields[k].value.trim())spec[k]=qFields[k].value.trim();
+   if(!previous.event && !(spec.window_start && spec.window_end))throw Error(tr('Enter the event window and UTC offset.','请填写事件时段和 UTC 时差。'));
    base.quantity_protocol=spec;
   }
   if(scope.event_hydrograph)base.event_hydrograph=scope.event_hydrograph;

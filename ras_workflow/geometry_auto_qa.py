@@ -10,7 +10,7 @@ def terrain_owned(row,s):
     return stamp.get('raster',{}).get('sha256')==s.source['sha256'] and stamp.get('vertical_unit')==s.unit and stamp.get('vertical_datum')==s.datum and stamp.get('spatial_fingerprint')==digest({k:row.get(k) for k in ('cutline_xy','station_ft','elevation_ft','center_xy')})
 
 
-def extend(row,s,water,maximum):
+def extend(row,s,water,maximum,only_side=None):
     """Add DEM points only beyond saved ends; shift station labels, not original geometry."""
     if len(row['cutline_xy'])!=2:raise ValueError('Curved cutline: explicit geometry review required')
     x=np.asarray(row['station_ft'],float);z=np.asarray(row['elevation_ft'],float);a,b=np.asarray(row['cutline_xy'],float);v=(b-a)/np.linalg.norm(b-a)
@@ -20,7 +20,8 @@ def extend(row,s,water,maximum):
     if remaining<=0:return None,dict(status='MAX_WIDTH_ALREADY_REACHED')
     tails=[];lengths=[];notes=[]
     for point,sign,height in ((a,-1,z[0]),(b,1,z[-1])):
-        if height>water:tails.append((np.array([]),np.array([])));lengths.append(0.);continue
+        side='left' if sign<0 else 'right'
+        if height>water or (only_side and side!=only_side):tails.append((np.array([]),np.array([])));lengths.append(0.);continue
         distances=np.linspace(0,remaining,max(3,min(400,math.ceil(remaining/max(2.,s.cell_ft))+1)))
         heights=s.sample(point+sign*distances[:,None]/s.factor*v)
         valid=np.isfinite(heights);end=None
