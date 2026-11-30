@@ -33,6 +33,15 @@
       "catalog": "https://waterdata.usgs.gov/monitoring-location/USGS-07227460/",
       "evidence": "Multiple-box site. Published 2,260 cfs is the indirect total peak. The station inventory lists no field-measurement data types. Seek the original component sheets and method if available.",
       "road_discharge_cfs": null
+    },
+    {
+      "site": "Castle Creek tributary No. 2 near Rochford, South Dakota",
+      "event": "1955-07-28",
+      "source": "https://pubs.usgs.gov/sir/2008/5164/pdf/sir20085164_AppendixA.pdf",
+      "locator": "printed pp. 215–216, 18-inch corrugated circular pipe",
+      "evidence": "The 84.7 cfs roadway component was computed as flow over an embankment. The published total also incorporates that component. Preserve the historical reconstruction separately from independent discharge observations.",
+      "reconstructed_road_flow_cfs": 84.7,
+      "road_discharge_cfs": null
     }
   ]
 }
