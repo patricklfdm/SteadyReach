@@ -99,6 +99,15 @@ button.danger{color:#8d2929;border-color:#bd7772}button.danger:hover{background:
   padding: clamp(14px,1.65vw,24px); margin: 0 0 14px; box-shadow: 0 2px 6px #173b4908;
 }
 .workspace .result-assessment, #screen > .confirm-card { border-top: 3px solid var(--sr-accent); }
+.workspace .workflow-next, .workspace .recommended-delivery {
+  padding: clamp(18px, 2.4vw, 32px); border-top: 3px solid var(--sr-accent);
+}
+.workflow-next h2, .recommended-delivery h2, .guided-findings h2 { margin-top: 0; }
+.workflow-next p, .guided-findings p { max-width: 78ch; }
+.guided-findings { margin: 1rem 0; }
+.guided-findings > section { border-top: 1px solid var(--sr-line); padding: .45rem 0; }
+.guided-findings > section h3 { font-size: 1rem; margin-bottom: .3rem; }
+.guided-findings > section p { margin: .25rem 0; }
 .project-library h2 { margin: 0; }
 .project-library > details { margin: 0; border: 0; padding: .85em .1em; border-top: 1px solid var(--sr-line); border-radius: 0; }
 .project-library > h2 + details { margin-top: 1rem; }
@@ -125,13 +134,15 @@ button.danger{color:#8d2929;border-color:#bd7772}button.danger:hover{background:
 @media (max-width: 890px) {
   .workspace .workbench { grid-template-columns: minmax(0,1fr); gap: 18px; padding: 18px 16px; }
   .workspace #journey { position: static; }
-  .workspace #steps { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .workspace #steps { grid-template-columns: repeat(5, minmax(0,1fr)); }
   #steps li { flex-direction: column; text-align: center; gap: 5px; padding: 2px 3px; min-height: 0; line-height: 1.3; font-size: .8rem; }
   #steps li:not(:last-child)::after { left: 50%; top: 15px; width: 100%; height: 0; border: 0; border-top: 1px solid #b4c9cd; }
   .workspace .masthead { min-height: 58px; padding: 8px 16px; }
   .workspace .result-pages [role=tab] { flex: 1 1 auto; }
 }
 @media (max-width: 560px) {
+  .workspace #steps li:not([aria-current]) .step-title { display:none; }
+  .workspace #steps li[aria-current] .step-title { width:max-content; max-width:18vw; }
   .identity #subtitle { display: none; }
   .workspace .masthead .identity { gap: 8px; }
   .reach-mark { width: 31px; height: 31px; }
@@ -142,6 +153,7 @@ button.danger{color:#8d2929;border-color:#bd7772}button.danger:hover{background:
   .workspace .result-pages [role=tab] { padding: .5rem .45rem; }
 }
 @media print {
+.workspace .workflow-next button { display:none; }
   .workspace :is(.masthead,#journey,#skip-content) { display: none; }
   .workspace .workbench { display: block; padding: 0; }
 }

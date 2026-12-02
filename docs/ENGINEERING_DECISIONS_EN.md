@@ -14,7 +14,7 @@ After a boundary batch, open **Choose an edition or pause this review**. The rec
 
 When comparable runs give materially different overbank flow shares, read the shares and water levels at the same section. Keep the previous geometry as a working reference while checking the floodplain opening, adjacent sections and any measured event flow split. Open the selected edition and refresh reports and delivery. Both full reports and the recipient guides identify the chosen run and carry the evidence behind the choice. Review the selection again when the boundary trial evidence changes.
 
-Start with **Working edition and next action** in Results. It identifies the first task, its location, and any endpoint checks that can proceed while waiting for records. Expand **Run evidence and remaining conditions** for the parent investigation and current controls. When keeping the baseline, select **Open selected baseline** in the revision before refreshing its reports and handoff.
+Under **Hydraulic review → Original calculation and revision tools**, read **Working edition and next action**. It identifies the first task, its location, and any endpoint checks that can proceed while waiting for records. Expand **Run evidence and remaining conditions** for the parent investigation and current controls. When keeping the baseline, select **Open selected baseline** in the revision before refreshing its reports and handoff.
 
 For an invert, outlet control or overbank opening, select **Download survey task**. Read `Read_me.txt` and open `Survey_locations.geojson` in GIS to locate the search area. Fill the available rows in `Field_values.csv` using the listed station or profile order. Keep the edition identifiers. Include the original record, date, datum, method and available accuracy for measurements. Mark trial values `assumed`. Choose **Import returned measurements**, preview the changes, then confirm them in a separate edition. A changed section can reopen its banks. A known outlet stage can reopen its boundary type. Verified parent confirmations carry forward. The offline handoff offers the same download for the survey team.
 
@@ -24,7 +24,7 @@ Compare the affected controls and explicitly choose the working revision, retain
 
 ## After a run
 
-Read **Do this first** on the results summary. The bilingual technical reports and offline handoff include the same advice for the selected evidence snapshot. Refresh the reports and delivery after adding observations or a study. Compare the run identifiers before sending a package.
+**Next step** on Summary follows the automatic recommendation. To investigate the original run, read **Do this first** under **Hydraulic review → Original calculation and revision tools**. The bilingual technical reports and offline handoff include the same advice for the selected evidence snapshot. Refresh the reports and delivery after adding observations or a study. Compare the run identifiers before sending a package.
 
 | What the evidence shows | What to do |
 | --- | --- |

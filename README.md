@@ -4,7 +4,7 @@
 
 [Local production review and recovery](docs/LOCAL_RELEASE_EN.md) · [Measured Siletz River benchmark](examples/siletz_or/README.md) · [Dexter field-return example](examples/dexter_or/README.md)
 
-A Windows desktop workflow for one-dimensional steady-flow river and culvert analysis with HEC-RAS. The workflow runs locally without an AI service. The browser guides you through **Project → Prepare model → Confirm inputs → Results**. On a first visit, **Try a worked river example** lets you compare recorded water levels and open a practice report before creating a project. [Getting started](docs/GETTING_STARTED_EN.md)
+A Windows desktop workflow for one-dimensional steady-flow river and culvert analysis with HEC-RAS. The workflow runs locally without an AI service. The browser guides you through **Project → Prepare model → Confirm & compute → Review results → Reports & handoff**. On a first visit, **Try a worked river example** lets you compare recorded water levels and open a practice report before creating a project. [Getting started](docs/GETTING_STARTED_EN.md)
 
 For a new model, import the available material and check the crossing and terrain metadata. Click **Prepare an automatic draft** to prepare sections, banks and labelled estimates together. Resolve highlighted issues, then confirm the complete model once. Numeric bank editing and profile grids support corrections. [Preparation guide](docs/AUTOMATION_EN.md).
 
@@ -53,7 +53,7 @@ Application code and original documentation: [MIT License](LICENSE). Bundled pub
 
 ## Results and follow-up changes
 
-Confirm the inputs once to start the baseline, automatic review and eligible repeat runs. Open the ranked editions to see the recommendation, remaining evidence needs and both delivery packages. [Automatic review and stopping criteria](docs/AUTOMATIC_REVIEW_EN.md)
+Confirm the inputs once to start the baseline, automatic review and eligible repeat runs. Follow **Next step** on Summary. **Reports and maps** identifies the recommended edition and links to its reports and both packages. [Automatic review and stopping criteria](docs/AUTOMATIC_REVIEW_EN.md)
 
 Save selected candidates, associations and banks together. Results supports independent revisions, native-table cross-checks, synchronized reports/packages, wet-edge plots, source-based sensitivity ranges with one batch confirmation and launching a QGIS review copy. See [result operations](docs/RESULTS_REVIEW_EN.md). Local flow paths, structural interpretation and engineering acceptance still require judgment.
 

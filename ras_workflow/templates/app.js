@@ -84,12 +84,17 @@ const expansionState=new Map();
 function details(parent,en,zh,open=false,stateKey=en){const d=el('details');const key=(current?.id||'home')+'|'+(finalReview?'review':'edit')+'|'+(parent.closest('[data-key]')?.dataset.key||'')+'|'+stateKey;d.open=expansionState.get(key)??open;d.addEventListener('toggle',()=>expansionState.set(key,d.open));d.append(el('summary',tr(en,zh)));const b=el('div');d.append(b);parent.append(d);return b;}
 function check(parent,en,zh,value,onchange){const l=el('label',undefined,'check'),i=el('input');i.type='checkbox';i.checked=value;l.append(i,el('span',tr(en,zh)));i.onchange=()=>onchange(i.checked);parent.append(l);return i;}
 function table(parent,head,rows){const wrap=el('div',undefined,'scroll'),t=el('table'),hr=el('tr');head.forEach(h=>hr.append(el('th',h)));t.append(hr);for(const row of rows){const r=el('tr');for(const v of row)r.append(el('td',v??'—'));t.append(r);}wrap.append(t);parent.append(wrap);}
+function markJourney(step){
+ Array.from($('#steps').children).forEach((item,index)=>{
+  if(index===step)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');
+ });
+}
 function shell(step){
  const steps=$('#steps');
  steps.replaceChildren();
- const labels=[tr('Project','建立项目'),tr('Prepare model','准备模型'),tr('Confirm inputs','开算确认'),tr('Results','查看结果')];
+ const labels=[tr('Project','建立项目'),tr('Prepare model','准备模型'),tr('Confirm & compute','确认计算'),tr('Review results','复核结果'),tr('Reports & handoff','报告交接')];
  labels.forEach((title,index)=>{
-  const item=el('li');
+  const item=el('li');item.setAttribute('aria-label',title);
   if(index===step)item.setAttribute('aria-current','step');
   const number=el('span',String(index+1),'step-number');
   number.setAttribute('aria-hidden','true');
@@ -393,7 +398,8 @@ function renderProjectCard(parent,project,deleted,list,original=false,caption=pr
   }));
   return;
  }
- actions.append(button('Open / continue','打开／继续',async()=>{await open(project.id);notify();}));
+ const entry=project.status==='PROCESSING'?['View progress','查看进度']:project.status?.startsWith('RESULTS_READY')?['Review results','查看计算结果']:['Continue project','继续处理项目'];
+ const enter=button(...entry,async()=>{await open(project.id);notify();});enter.setAttribute('aria-label',tr(...entry)+' · '+caption);actions.append(enter);
  const manage=details(card,'Manage this version','管理此版本',false,'manage/'+project.id);manage.append(el('p',project.id,'muted'));const remove=el('button',tr('Delete project','删除项目'),'danger');remove.type='button';manage.append(remove);
  if(typeof renderEditionStorage==='function')renderEditionStorage(manage,project,()=>renderSavedProjects(list));
  const confirmation=el('div');confirmation.hidden=true;manage.append(confirmation);
@@ -425,12 +431,13 @@ async function pollProject(id){
  }
 }
 async function open(id){const request=++viewRequest,changed=current?.id!==id,wasProcessing=!changed&&current?.status==='PROCESSING';clearTimeout(poll);const next=await api('project/'+id);if(viewRequest!==request)return;if(wasProcessing&&next.status==='PROCESSING'&&document.getElementById('task-progress')){
- const changed=[ 'phase','job','check_batch_progress','study_progress','pause_between_cases' ].some(key=>JSON.stringify(current[key])!==JSON.stringify(next[key]));
+ const changed=[ 'phase','job','check_batch_progress','study_progress','pause_between_cases','automatic_result_review' ].some(key=>JSON.stringify(current[key])!==JSON.stringify(next[key]));
  current=next;if(changed)updateProcessing(next);poll=setTimeout(()=>pollProject(id),2500);return;
  }
  if(next.parent_revision&&!readDraft(draftKey('edition',id))){
   const list=await api('state');if(viewRequest!==request)return;indexEditions([...list.projects,...(list.archived_editions||[])],list.deleted_projects||[]);
  }
+ if(wasProcessing&&next.results&&['run','resume-run','automatic-review'].includes(next.job?.action))lastResultPage={project:id,key:'overview'};
  current=next;pendingChanges.clear();edited={};metaEdits={};classEdits={};dirty=false;render();if(changed)window.scrollTo(0,0);if(current.status==='PROCESSING')poll=setTimeout(()=>pollProject(id),2500);else if(wasProcessing)notify(current.job?.status==='FAILED'?(current.errors||[]).join('\n'):current.job?.action==='automatic-prepare'?tr('Automatic draft saved. Review the highlighted interpretations, then confirm all calculation inputs.','自动草稿已保存。请核对集中列出的判断项，然后确认全部运算参数。'):current.results?tr('Calculation and export task finished. Review the results and delivery status.','任务已完成，请查看计算结果和交付状态。'):tr('Preparation finished. Review the model inputs.','资料准备完成，请核对模型输入。'),current.job?.status==='FAILED');}
 function projectHeading(m){
  return editionHeading(m).join(' · ');
@@ -442,7 +449,7 @@ function editionHeading(m){
 }
 function updateProcessing(m){
  const region=document.getElementById('task-progress');
- region.replaceChildren();region.append(el('p',m.phase?.startsWith('CHECK_BATCH_')?checkStepName(m.phase.slice(12).toLowerCase()):({RUN:tr('Starting HEC-RAS','正在启动 HEC-RAS'),HEC_RAS_REPORTS_DELIVERY:tr('Calculating and preparing reports and maps','正在计算并制作报告与地图'),PREPARE:tr('Preparing model inputs','正在准备模型输入')})[m.phase]||m.phase));if(m.check_batch_progress)renderCheckBatchProgress(region,m.check_batch_progress);if(m.study_progress)renderStudyProgress(region,m.study_progress);
+ region.replaceChildren();if(m.automatic_result_review?.state!=='RUNNING')region.append(el('p',m.phase?.startsWith('CHECK_BATCH_')?checkStepName(m.phase.slice(12).toLowerCase()):({RUN:tr('Starting HEC-RAS','正在启动 HEC-RAS'),HEC_RAS_REPORTS_DELIVERY:tr('Calculating and preparing reports and maps','正在计算并制作报告与地图'),PREPARE:tr('Preparing model inputs','正在准备模型输入')})[m.phase]||m.phase));if(m.check_batch_progress)renderCheckBatchProgress(region,m.check_batch_progress);if(m.study_progress)renderStudyProgress(region,m.study_progress);
  document.getElementById('task-record').textContent=JSON.stringify(m.job,null,2);
  if(m.automatic_result_review?.state==='RUNNING')renderAutomaticResultReview(region,m);
  if(m.pause_between_cases==='available')region.append(button('Pause after the current trial','完成当前工况后暂停',async()=>{
@@ -451,7 +458,7 @@ function updateProcessing(m){
  }));
  if(m.pause_between_cases==='requested')region.append(el('p',tr('Pause requested. Completed trials will be kept.','已请求暂停，已完成的工况将保留。'),'status'));
 }
-function render(){const m=current;rememberView({project:m.id,page:'model'});shell(m.results?3:m.status==='PROCESSING'&&m.job?.action==='run'?2:1);const screen=$('#screen');
+function render(){const m=current;rememberView({project:m.id,page:'model'});shell(m.results?3:m.status==='PROCESSING'&&['run','resume-run'].includes(m.job?.action)?2:1);const screen=$('#screen');
  const [title,edition]=editionHeading(m);
  screen.append(button('← Projects','← 项目列表',async()=>{await save();await home();notify();},'back-link'),el('h1',title));
  if(edition)screen.append(el('p',edition,'edition-details'));
@@ -464,7 +471,6 @@ function render(){const m=current;rememberView({project:m.id,page:'model'});shel
  if(m.results&&m.status!=='ABANDONED'){renderResults(screen);return;}
  const nextStep=el('div');screen.append(nextStep);renderPilotClock(screen);
  renderTaskRecovery(nextStep,m);
- if(!m.native_review&&typeof renderIntakeEvidence==='function')renderIntakeEvidence(screen,m);
  if(m.calculation_recovery&&m.calculation_recovery.mode!=='REVIEW_INPUTS'&&!m.results?.run_id)return;if(m.feedback_spec&&(m.job?.status==='FAILED'||!m.results)){screen.append(button('Resume confirmed field check','继续已确认的现场情景',async()=>{await api('field/resume',{id:m.id,confirmed:true});await open(m.id);}));if(!m.results)return;}if(m.summary){screen.append(el('p',tr('L0 · The saved calculation evidence is unavailable. Restore the matching summary before reviewing results.','L0 · 保存的计算证据不可用。请恢复对应的汇总文件后再复核结果。'),'warning'));}if(m.feasibility?.state==='outside'){renderFeasibility(screen,m.feasibility,true);return;}
  if(m.intake&&!m.native&&m.model_type!=='river'){
   if(m.parent_revision)renderRoadSupplement(screen,m.intake.fields);
@@ -478,16 +484,18 @@ function render(){const m=current;rememberView({project:m.id,page:'model'});shel
   summary.append(el('h2',tr('Ready for input review','可以核对运算输入')),el('p',m.native?tr('The selected native plan is available for review.','所选原生计划已就绪。'):m.intake.section_count+tr(' cross sections prepared. Check the flow, boundaries and assumptions before running.',' 条断面已就绪。开算前请核对流量、边界和假设。')),reviewInputs());
  }
  renderPreparationActions(nextStep,preparation);
- renderDecisionQueue(nextStep,m);
+ const resources=details(screen,'Sources, assumptions and field requests','资料、假设与补测');
+ if(!m.native_review&&typeof renderIntakeEvidence==='function')renderIntakeEvidence(resources,m);
+ renderDecisionQueue(resources,m);
  const requests=siteEvidenceRequests(decisionFields(m.intake));
  if(requests.length&&!m.native){
-  const panel=details(screen,'Request site records or measurements','集中索取现场资料与补测');
+  const panel=details(resources,'Request site records or measurements','集中索取现场资料与补测');
   panel.append(el('p',tr('One worksheet per source includes gaps and values that need verification. Enter new measurements in value. Current values are provided for reference.','按资料来源生成索取表，合并缺项和待核对的已采用值。新测量填入 value 列，current_value 列供参考。')));
   renderRequestBundles(panel,requests);
  }
- const scope=ready?details(screen,'Model scope and data limitations','模型适用范围与资料限制'):screen;
+ const scope=resources;
  renderFeasibility(scope,m.feasibility,true);
- const editor=ready?details(screen,'Inspect or edit the prepared model','检查或修改已准备的模型'):screen;
+ const editor=ready||preparation.length?details(screen,'Inspect or edit model inputs','检查或修改模型输入'):screen;
  if(m.native){renderNative(editor);renderSources(editor);}else renderManual(editor);
  const pending=details(screen,'Missing values / checks','缺失项／检查结果',false);if(m.missing.length){pending.append(el('p',tr('Supply the listed model inputs or read a complete native model. ','补齐列出的模型输入，或读取完整原生模型。')+m.missing.length+tr(' checks remain.',' 项待处理。')));const list=el('ul');for(const text of m.missing.slice(0,8))list.append(el('li',text));pending.append(list);if(m.missing.length>8){const rest=details(pending,'Show every missing field','展开全部缺失字段');const all=el('ul');for(const text of m.missing.slice(8))all.append(el('li',text));rest.append(all);}}else pending.append(el('p',tr('Required technical checks are satisfied for a conditional computation.','条件性计算所需的技术输入检查已通过。')));const actions=el('div',undefined,'actions');editor.append(actions);actions.append(button('Save all changes','保存全部更改',async()=>{await saveAll();await open(m.id);notify(tr('Saved locally','已保存到本机'));}));if(!ready)actions.append(reviewInputs());
  const utilities=details(screen,'Project options','项目管理');renderHandoff(utilities);const leave=details(utilities,'Stop this project','停止此项目');leave.append(el('p',tr('Abandoning stops further actions and retains saved files.','放弃将停止后续操作，已保存文件仍保留。')),button('Abandon workflow','放弃工作流',async()=>{const b=button('Confirm abandonment — keep saved files','确认放弃，保留已存文件',async()=>{await api('abandon',{id:m.id});await open(m.id);});leave.append(el('p',tr('Click the confirmation below to stop. You may continue editing if you change your mind.','点击下方确认按钮才会放弃，也可继续编辑取消此操作。'),'warning'),b);b.scrollIntoView({block:'nearest'});}));}
@@ -585,14 +593,17 @@ function renderBanks(parent,review){
 function renderResults(screen){
  const r=current.results,pages=resultPages(screen);
  const overview=pages.overview;
- renderAutomaticResultReview(overview,current);
- const recovery=details(pages.review,'Task details and recovery','批次详情与恢复',false,'result-task-recovery');
+ const guided=resultNextStep(current)!=='original';
+ if(guided)renderAutomaticResultReview(overview,current,pages);
+ const toolsHost=guided?details(pages.review,'Original calculation and revision tools','原始计算与修订工具'):pages.review;
+ const recovery=details(toolsHost,'Task details and recovery','批次详情与恢复',false,'result-task-recovery');
  recovery.id='qa-tool-recovery';
  renderTaskRecovery(recovery,current);
  if(current.feedback_spec&&current.job?.status==='FAILED')recovery.append(button('Resume confirmed field check','继续已确认的现场情景',async()=>{await api('field/resume',{id:current.id,confirmed:true});await open(current.id);}));
  if(!recovery.childElementCount)recovery.parentElement.hidden=true;
- if(!current.native_review&&typeof renderIntakeEvidence==='function')renderIntakeEvidence(pages.review,current);
- const summary=el('section',undefined,'result-summary');overview.append(summary);
+ if(!current.native_review&&typeof renderIntakeEvidence==='function')renderIntakeEvidence(toolsHost,current);
+ const originalView=guided?toolsHost:overview;
+ const summary=el('section',undefined,'result-summary');originalView.append(summary);
  const profiles=r.metrics||[];
  const values=profiles.map(p=>p.flow_cfs).filter(Number.isFinite);
  const flows=values.length===profiles.length&&values.length
@@ -601,38 +612,42 @@ function renderResults(screen){
  const report=available?tr('PDF reports available','PDF 报告可查看'):tr('Check report export','请检查报告导出');
  const profileCount=profiles.length===1?profiles[0].profile_id:profiles.length+tr(' profiles',' 个工况');
  summary.append(el('p',[profileCount,flows,report].filter(Boolean).join(' · '),'status'));
- renderGuidance(summary,pages.review);
+ renderGuidance(summary,guided?originalView:pages.review);
  if(batchHeadline(current))summary.prepend(button('Review unfinished checks','查看未完成的复核',()=>openGuidanceTool('recovery')));
  else if(recovery.childElementCount)summary.prepend(button('Review task and recovery options','查看任务详情与恢复操作',()=>openGuidanceTool('recovery')));
 
- overview.append(el('h2',current.automatic_result_review?.result?tr('Original calculation results','原始计算结果'):tr('Hydraulic results','水力计算结果')));
+ originalView.append(el('h2',current.automatic_result_review?.result?tr('Original calculation results','原始计算结果'):tr('Hydraulic results','水力计算结果')));
  const fmt=v=>v==null?'—':Number(v).toFixed(3);
  const river=current.model_type==='river';
  const columns=river?[tr('Upstream WSE (ft)','上端水位 (ft)'),tr('Downstream WSE (ft)','下端水位 (ft)'),tr('Max channel velocity (ft/s)','最大主槽流速 (ft/s)')]:[tr('Headwater (ft)','进口水位 (ft)'),tr('Tailwater (ft)','出口水位 (ft)'),tr('Inlet velocity (ft/s)','进口流速 (ft/s)'),tr('Road flow (cfs)','路面流量 (cfs)')];
  const keys=river?['upstream_wse_ft','downstream_wse_ft','max_channel_velocity_fts']:['headwater_wse_ft','tailwater_wse_ft','inlet_velocity_fts','roadway_flow_software_cfs'];
- table(overview,[tr('Profile','工况'),'Q (cfs)',...columns],(r.metrics||[]).map(p=>[p.profile_id,Number.isFinite(p.flow_cfs)?Number(p.flow_cfs.toFixed(3)):'—',...keys.map(k=>fmt(p.metrics[k]))]));
- if(current.field_response)renderFieldResponse(overview,current.field_response);
+ table(originalView,[tr('Profile','工况'),'Q (cfs)',...columns],(r.metrics||[]).map(p=>[p.profile_id,Number.isFinite(p.flow_cfs)?Number(p.flow_cfs.toFixed(3)):'—',...keys.map(k=>fmt(p.metrics[k]))]));
+ if(current.field_response)renderFieldResponse(originalView,current.field_response);
  const d=current.delivery;
- if(!d||!['READY_FOR_REVIEW'].includes(d.status)||current.exports_need_refresh)overview.append(el('p',tr('Review the export status under Reports and maps before sharing.','发送前请打开“报告与地图”核对导出状态。'),'warning'));
+ if(!d||!['READY_FOR_REVIEW'].includes(d.status)||current.exports_need_refresh)originalView.append(el('p',tr('Review the export status under Reports and maps before sharing.','发送前请打开“报告与地图”核对导出状态。'),'warning'));
 
- if(!current.native_review){const revise=guidanceTarget(details(pages.review,'Revise inputs / compare a new run','修改参数／对比重算'),'revision');revise.append(el('p',tr('Create a separate editable revision. This completed project and its results remain saved. No calculation starts until you confirm the revised parameters.','创建独立可编辑修订版，保留当前完整项目和结果。核对并确认修订参数后才会重新计算。')),button('Create editable revision','创建可编辑修订版',async()=>{const next=await api('revision',{id:current.id,revision:current.revision,confirmed:true});await open(next.id);notify(tr('Revision ready. Edit parameters, then confirm to calculate.','修订版已就绪；修改参数后统一确认计算。'));}));}
- if(current.comparison)renderRevisionComparison(pages.review,current.comparison);
+ if(!current.native_review){const revise=guidanceTarget(details(toolsHost,'Revise inputs / compare a new run','修改参数／对比重算'),'revision');revise.append(el('p',tr('Create a separate editable revision. This completed project and its results remain saved. No calculation starts until you confirm the revised parameters.','创建独立可编辑修订版，保留当前完整项目和结果。核对并确认修订参数后才会重新计算。')),button('Create editable revision','创建可编辑修订版',async()=>{const next=await api('revision',{id:current.id,revision:current.revision,confirmed:true});await open(next.id);notify(tr('Revision ready. Edit parameters, then confirm to calculate.','修订版已就绪；修改参数后统一确认计算。'));}));}
+ if(current.comparison)renderRevisionComparison(toolsHost,current.comparison);
 
- if(river&&!current.native_review)renderExtentReview(pages.review);
- const issues=r.diagnostics?.issues||[],groups={};for(const i of issues)(groups[i.code]??=[]).push(i);const qa=guidanceTarget(details(pages.review,'Automatic checks and warnings ('+issues.length+')','自动检查与警告（'+issues.length+'）',false),'qa');for(const[code,rows]of Object.entries(groups)){const b=details(qa,code+' · '+rows.length,code+' · '+rows.length);table(b,['Profile','RS','Severity','Action'],rows.map(i=>[i.profile,i.station,i.severity,i.recommended_action]));}qa.append(el('p',tr('Full native warning-table coverage: ','完整原生警告表覆盖状态：')+warningCoverageLabel(r.diagnostics?.warning_coverage)));
- renderResultTools(pages.review,pages.delivery);
+ if(river&&!current.native_review)renderExtentReview(toolsHost);
+ const issues=r.diagnostics?.issues||[],groups={};for(const i of issues)(groups[i.code]??=[]).push(i);const qa=guidanceTarget(details(toolsHost,'Automatic checks and warnings ('+issues.length+')','自动检查与警告（'+issues.length+'）',false),'qa');for(const[code,rows]of Object.entries(groups)){const b=details(qa,code+' · '+rows.length,code+' · '+rows.length);table(b,['Profile','RS','Severity','Action'],rows.map(i=>[i.profile,i.station,i.severity,i.recommended_action]));}qa.append(el('p',tr('Full native warning-table coverage: ','完整原生警告表覆盖状态：')+warningCoverageLabel(r.diagnostics?.warning_coverage)));
+ renderResultTools(toolsHost,pages.delivery);
  const delivery=pages.delivery;
  const files=el('section',undefined,'delivery-files');
- if(current.automatic_result_review?.result){
-  const selected=el('section');
-  selected.append(el('h2',tr('Recommended handoff','推荐交付')));
-  renderAutomaticResultReview(selected,current);
-  selected.lastChild.removeAttribute('id');
-  pages.delivery.prepend(selected);
- }
  const packages=el('section',undefined,'delivery-files');
- if(current.automatic_result_review?.result)delivery.firstChild.after(files,packages);
- else delivery.prepend(files,packages);
+ const choice=current.automatic_result_review?.result;
+ if(choice){
+  const selected=el('section',undefined,'card recommended-delivery');delivery.prepend(selected);
+  selected.append(el('h2',choice.recommended?tr('Recommended edition','推荐版本')+' · '+choice.recommended:tr('Diagnostic results','诊断结果')),
+   el('p',tr(choice.label.en,choice.label.zh)),el('p',tr(choice.purpose.en,choice.purpose.zh)));
+  if(current.automatic_result_review.state==='FINISHED'&&choice.recommended&&resultNextStep(current)!=='restore'){
+   if(['wait','parent','unavailable'].includes(current.iteration_choice?.choice))selected.append(el('p',tr('A separate edition choice or hold is recorded. Check it in Summary before handoff.','此项目已另行选版或暂停。交接前请返回结果总览核对该决定。'),'warning'));
+   renderReviewFiles(selected,current);
+  }
+  else selected.append(el('p',tr('Check the review status in Summary before sharing files.','请先在结果总览核对复核状态，再发送文件。'),'warning'));
+  const originalFiles=details(delivery,'Original run reports, maps and handoff','原始计算的报告、地图与交接');
+  selected.after(originalFiles.parentElement);originalFiles.append(files,packages);
+ }else delivery.prepend(files,packages);
  files.append(el('h2',current.automatic_result_review?.result?tr('Original calculation reports','原始计算报告'):tr('Reports','报告')));
  const reports=current.report_files||[];
  const pdf=el('div',undefined,'actions');files.append(pdf);
@@ -656,7 +671,7 @@ function renderResults(screen){
  }else packages.append(el('p',tr('Delivery packages are pending.','交付包待生成。'),'warning'));
  const retry=details(pages.delivery,'Export again without solving','重新导出（不重新求解）');const actions=el('div',undefined,'actions');retry.append(actions);actions.append(button('Regenerate reports','重新生成报告',async()=>{await api('report',{id:current.id});await open(current.id);}),button('Regenerate delivery','重新生成交付包',async()=>{await api('delivery',{id:current.id});await open(current.id);}));
  renderPilotClock(delivery);renderHandoff(delivery);
- const technical=details(pages.review,'Technical details / provenance','技术详情／来源记录');
+ const technical=details(toolsHost,'Technical details / provenance','技术详情／来源记录');
  technical.append(el('pre',JSON.stringify({summary:current.summary,job:current.job,results:r},null,2)));
 }
 $('#language').onclick=()=>task(async()=>{await save();pendingChanges.clear();lang=lang==='en'?'zh':'en';localStorage.setItem('workflow-language',lang);if(finalReview&&finalReview.revision!==current?.revision)await showFinalReview(false);else if(finalReview)renderFinalReview();else if(current)render();else await home();notify(tr('Language set to English.','已切换为简体中文。'));});

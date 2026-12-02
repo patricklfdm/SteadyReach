@@ -78,7 +78,7 @@ function renderIterationChoices(parent,assessment,primary){
   const record=await api('iteration-choice',{id:model.id,revision:model.revision,summary_hash:model.summary.sha256,previous:model.iteration_choice?.token||null,choice,reason:reason.value,advice_token:advice?.token});
   if(choice==='current'||choice==='review')sessionStorage.removeItem('selected-baseline/'+model.summary.sha256);
   model.iteration_choice=record;show(record);
-  if(advice||model.active_issue||model.parent_revision?.issue){await open(model.id);notify(tr('Choice saved. Refresh reports and delivery from this run.','选版已保存。请用本次计算刷新报告和交付包。'));return;}
+  if(advice||model.active_issue||model.parent_revision?.issue||model.automatic_result_review){await open(model.id);notify(tr('Choice saved. Check the results overview before handoff.','选版已保存。交接前请查看结果总览。'));return;}
   document.getElementById('recipient-action')?.dispatchEvent(new Event('iteration-updated'));
   notify(saved[choice],false,'success');
  }
@@ -304,55 +304,120 @@ function renderRevisionComparison(parent,comparison){
 }
 
 let lastResultPage={project:null,key:'overview'};
-function renderAutomaticResultReview(parent,m){
+function resultNextStep(m){
+ const a=m.automatic_result_review;
+ if(!a||!m.automatic_review_policy)return 'original';
+ if(a.state==='RECOVERY_REQUIRED'||(a.state==='RUNNING'&&m.status!=='PROCESSING'))return 'resume';
+ if(a.state==='RUNNING')return 'running';
+ if(a.state==='FINISHED'&&(!a.result||(a.result.recommended&&(!a.packages?.minimal||!a.packages?.complete||!a.reports))))return 'restore';
+ if(['wait','parent','unavailable'].includes(m.iteration_choice?.choice))return 'choice';
+ if(a.state==='AVAILABLE')return 'start';
+ const d=a.result;
+ if(!d)return 'original';
+ if(d.grade==='INVALID'||!d.recommended)return 'warnings';
+ if(d.grade==='OPEN_GEOMETRY')return 'geometry';
+ if(d.grade==='EVIDENCE_REQUIRED')return 'evidence';
+ if(['SCREENING_REVIEW','PURPOSE_REVIEW'].includes(d.grade)&&a.packages?.minimal&&a.packages?.complete&&a.reports)return 'packages';
+ return 'evidence';
+}
+function focusResultSection(panel,node){
+ panel.dispatchEvent(new CustomEvent('steadyreach-show-panel'));
+ for(let p=node;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+ const heading=node.querySelector('h2,h3')||node;
+ heading.tabIndex=-1;heading.focus({preventScroll:true});node.scrollIntoView({block:'start'});
+}
+function renderReviewFiles(box,m){
+ const a=m.automatic_result_review;
+ for(const [key,en,zh] of [['minimal','Open recommended Minimal','打开推荐版最小包'],['complete','Open recommended Complete','打开推荐版完整包']]){
+  const path=a.packages?.[key];
+  if(path)box.append(button(en,zh,()=>api('open-folder',{id:m.id,path})));
+ }
+ if(a.reports)for(const [name,en,zh] of [['Report_EN.pdf','English report (PDF)','英文报告（PDF）'],['Report_CN.pdf','Chinese report (PDF)','中文报告（PDF）']]){
+  const link=el('a',tr(en,zh),'link');link.href='file/'+a.reports+'/'+name;link.target='_blank';link.rel='noopener';box.append(link);
+ }
+}
+function renderAutomaticResultReview(parent,m,pages){
  const a=m.automatic_result_review,policy=m.automatic_review_policy;
  if(!a||!policy)return;
- const box=el('section',undefined,'card');box.id='automatic-result-review';parent.append(box);
- box.append(el('h2',tr('Automatic result review','自动结果复核')));
+ const box=el('section',undefined,'card workflow-next');box.id='automatic-result-review';parent.append(box);
+ const next=resultNextStep(m),d=a.result;
+ box.append(el('h2',tr('Next step','下一步')));
  const phases={native:['Checking native outputs','核对原生结果'],geometry:['Testing terrain changes','试算地形修订'],sensitivity:['Testing documented parameter ranges','试算有依据的参数范围'],spacing:['Checking section spacing','检查断面加密'],delivery:['Building the selected packages','制作推荐版交付包']};
  if(a.state==='RUNNING'&&m.status==='PROCESSING'){
   box.setAttribute('role','status');box.append(el('p',tr(...(phases[a.phase]||phases.native))));
   for(const [name,step] of Object.entries(a.steps||{})){
-   if(step.state==='COMPLETED')box.append(el('p',tr(...phases[name])+' · '+tr('completed','已完成')));
+   if(step.state==='COMPLETED'&&phases[name])box.append(el('p',tr(...phases[name])+' · '+tr('completed','已完成')));
   }
   return;
  }
- const d=a.result;
+ if(next==='start'||next==='resume'){
+  if(a.error)box.append(el('p',a.error,'warning'));
+  box.append(el('p',tr(policy.en,policy.zh)),button(next==='start'?'Run automatic review':'Resume automatic review',next==='start'?'启动自动复核':'继续自动复核',async()=>{
+   await api('automatic-review',{id:m.id,token:a.token,confirmed:true});await open(m.id);
+  },'primary'));
+  if(next==='resume')box.append(el('p',tr('Verified trials are reused when the review resumes.','恢复时将复用已核验的试算。')));
+ }
+ if(next==='choice')box.append(el('p',tr('A saved edition choice or pause applies to this project. Check it before handoff.','本项目有已保存的选版或暂停决定，请先核对后再交接。')),
+  button('Review saved edition choice','查看已保存的选版决定',()=>{
+   const node=document.getElementById('qa-tool-iteration')||pages.review.querySelector('.result-assessment');
+   focusResultSection(pages.review,node);
+  },'primary'));
+ if(next==='restore')box.append(el('p',tr('The completed review is missing a verified recommendation or its package references. Restore the matching local review files before handoff.','已结束的复核缺少可核验的推荐记录或交付包引用。请先恢复同一版本的本地复核文件。'),'warning'),
+  button('Inspect project diagnostics','查看项目诊断',()=>openSupport(),'primary'));
  if(d){
-  box.append(el('p',tr(d.label.en,d.label.zh),'status'));
-  if(d.recommended)box.append(el('h3',tr('Recommended edition','推荐版本')+' · '+d.recommended));
-  if(d.reason)box.append(el('p',tr(d.reason.en,d.reason.zh)));
-  box.append(el('p',tr(d.purpose.en,d.purpose.zh)));
-  if(a.stop_label)box.append(el('p',tr(a.stop_label.en,a.stop_label.zh)));
-  const rank=details(box,'Compare all computed editions','比较全部已计算版本',true);
+  const findings=el('section',undefined,'guided-findings');pages.review.prepend(findings);
+  findings.append(el('h2',tr('Review findings','复核发现')+' · '+(d.recommended||tr('Computed editions','已计算版本'))),el('p',tr(d.purpose.en,d.purpose.zh)));
+  if(a.stop_label)findings.append(el('p',tr(a.stop_label.en,a.stop_label.zh)));
+  // Preserve the hydraulic decision's finding order and its selected edition.
+  let remaining;
+  for(const [index,f] of d.findings.entries()){
+   if(index===1)remaining=details(findings,'Other findings ('+(d.findings.length-1)+')','其他复核发现（'+(d.findings.length-1)+'）');
+   const row=el('section');row.append(el('h3',tr(f.en,f.zh)));
+   if(f.stations.length)row.append(el('p','RS '+f.stations.join(', ')));
+   if(f.details)row.append(el('p',f.code==='ENDS'?tr('Wet ends','过水端点数')+' · '+f.details:f.details,'muted'));
+   (remaining||findings).append(row);
+  }
+  if(d.recommended&&d.findings.length){
+   findings.append(button('Download findings for this edition','下载本版待核查清单',()=>{
+    const text=[m.title,m.id,d.recommended,d.selected_summary.sha256,tr(d.purpose.en,d.purpose.zh),'',...d.findings.map(f=>[tr(f.en,f.zh),f.stations.length?'RS '+f.stations.join(', '):'',f.details].filter(Boolean).join(' · '))].join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'}));
+    const link=el('a');link.href=url;link.download=m.id+'_'+d.recommended+'_findings.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   }));
+  }
+  if(a.state==='FINISHED'&&next!=='restore'&&d.recommended&&a.packages?.minimal&&a.packages?.complete){
+   findings.append(button('View reports with these limitations','查看附有上述限制的报告',()=>focusResultSection(pages.delivery,pages.delivery.querySelector('.recommended-delivery'))));
+  }
+  const rank=details(findings,'Compare all computed editions','比较全部已计算版本');
   table(rank,[tr('Rank','排序'),tr('Edition','版本'),tr('Warnings','警告'),tr('Wet ends','湿端'),tr('Largest stage change','最大水位变化'),tr('Largest overbank change','最大单岸流量占比变化')],d.ranking.map(r=>{
    const z=r.stage_difference,s=r.split_difference;
    const ref=tr('Reference','基准');
-   return [r.position,r.id+(r.recommended?tr(' · Recommended',' · 推荐'):''),r.metrics.warnings,r.metrics.wet_ends,r.id==='baseline'?ref:z.delta_ft.toFixed(3)+' ft · RS '+z.rs,r.id==='baseline'?ref:s?s.delta_points.toFixed(2)+' pp · RS '+s.rs+' · '+(s.side==='left'?tr('left','左岸'):tr('right','右岸')):'—'];
+   const stage=Number.isFinite(z?.delta_ft)?z.delta_ft.toFixed(3)+' ft · RS '+z.rs:'—';
+   const split=Number.isFinite(s?.delta_points)?s.delta_points.toFixed(2)+' pp · RS '+s.rs+' · '+(s.side==='left'?tr('left','左岸'):tr('right','右岸')):'—';
+   return [r.position,r.id+(r.recommended?tr(' · Recommended',' · 推荐'):''),r.metrics.warnings,r.metrics.wet_ends,r.id==='baseline'?ref:stage,r.id==='baseline'?ref:split];
   }));
-  const native=details(box,'Original warning tables by edition','按版本查看原生警告表');
+  const native=details(findings,'Original warning tables by edition','按版本查看原生警告表');
   for(const r of d.ranking){
+   if(!r.native_file?.path){native.append(el('p',r.id+' · '+tr('Native warning table unavailable','原生警告表缺失'),'warning'));continue;}
    const link=el('a',r.id+' · '+tr('Native warning table','原生警告表'),'link');
    link.href='file/'+r.native_file.path;link.target='_blank';link.rel='noopener';native.append(link);
   }
-  if(d.findings.length){
-   const needs=details(box,'Evidence and limits','待核实资料与适用限制',true);
-   d.findings.forEach(f=>needs.append(el('p',[tr(f.en,f.zh),f.details,f.stations.length?'RS '+f.stations.join(', '):''].filter(Boolean).join(' · '))));
+  const label=tr(d.label.en,d.label.zh);
+  if(!['resume','choice','start','restore'].includes(next)){
+   box.append(el('h3',label),el('p',[d.recommended?tr('Recommended edition','推荐版本')+' · '+d.recommended:'',tr(d.purpose.en,d.purpose.zh)].filter(Boolean).join(' · ')));
+   const priority=d.findings[0];
+   if(['geometry','evidence'].includes(next)&&priority){
+    const stations=priority.stations;
+    const location=stations.length?'RS '+stations.slice(0,3).join(', ')+(stations.length>3?' …':''):'';
+    box.append(el('p',[tr(priority.en,priority.zh),location].filter(Boolean).join(' · ')));
+   }
+   const actions={warnings:['Inspect native errors','查看原生错误'],geometry:['Locate remaining wet ends','定位仍过水的断面'],evidence:['Review evidence to obtain','查看需要补充的资料'],packages:['Review recommended deliverables','核对推荐版报告与交付包']};
+   const action=actions[next];
+   if(action)box.append(button(...action,()=>next==='packages'?focusResultSection(pages.delivery,pages.delivery.querySelector('.recommended-delivery')):focusResultSection(pages.review,next==='warnings'?native:findings),'primary'));
+   if(d.reason||a.stop_label){
+    const why=details(box,'Why this edition and where the review stopped','推荐依据与停止原因');
+    for(const row of [d.reason,a.stop_label].filter(Boolean))why.append(el('p',tr(row.en,row.zh)));
+   }
   }
-  if(a.packages)for(const k of ['minimal','complete']){
-   const path=a.packages[k];
-   box.append(button(k==='minimal'?'Open recommended Minimal':'Open recommended Complete',k==='minimal'?'打开推荐版最小包':'打开推荐版完整包',()=>api('open-folder',{id:m.id,path})));
-  }
-  if(a.reports)for(const [name,en,zh] of [['Report_EN.pdf','English report','英文报告'],['Report_CN.pdf','Chinese report','中文报告']]){
-   const link=el('a',tr(en,zh),'link');link.href='file/'+a.reports+'/'+name;link.target='_blank';link.rel='noopener';box.append(link);
-  }
- }
- if(a.state==='AVAILABLE'||a.state==='RECOVERY_REQUIRED'||(a.state==='RUNNING'&&m.status!=='PROCESSING')){
-  if(a.error)box.append(el('p',a.error,'status'));
-  box.append(el('p',tr(policy.en,policy.zh)));
-  box.append(button(a.state==='AVAILABLE'?'Run automatic review':'Resume automatic review',a.state==='AVAILABLE'?'启动自动复核':'继续自动复核',async()=>{
-   await api('automatic-review',{id:m.id,token:a.token,confirmed:true});await open(m.id);
-  }));
  }
 }
 function resultPages(parent){
@@ -361,20 +426,22 @@ function resultPages(parent){
  const pages={},tabs={};
  const names={overview:['Summary','结果总览'],review:['Hydraulic review','水力复核'],delivery:['Reports and maps','报告与地图']};
  function select(key){
+  if(!Object.hasOwn(names,key))return;
   for(const [name,panel] of Object.entries(pages)){
    panel.hidden=name!==key;tabs[name].setAttribute('aria-selected',String(name===key));tabs[name].tabIndex=name===key?0:-1;
   }
   lastResultPage={project:current.id,key};rememberView({project:current.id,page:'results',resultTab:key});
+  markJourney(key==='delivery'?4:3);
  }
  for(const [key,labels] of Object.entries(names)){
   const control=el('button',tr(...labels));control.type='button';control.id='result-tab-'+key;control.setAttribute('role','tab');
   const panel=el('section');panel.id='result-panel-'+key;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',control.id);panel.tabIndex=0;
-  control.setAttribute('aria-controls',panel.id);control.onclick=()=>select(key);
+  control.setAttribute('aria-controls',panel.id);control.onclick=()=>{notify();select(key);};
   panel.addEventListener('steadyreach-show-panel',()=>select(key));
   control.onkeydown=event=>{
    const keys=Object.keys(names),i=keys.indexOf(key);
    const next={Home:0,End:keys.length-1,ArrowLeft:(i+keys.length-1)%keys.length,ArrowRight:(i+1)%keys.length}[event.key];
-   if(next===undefined)return;event.preventDefault();select(keys[next]);tabs[keys[next]].focus();
+   if(next===undefined)return;event.preventDefault();notify();select(keys[next]);tabs[keys[next]].focus();
   };
   tabs[key]=control;pages[key]=panel;navigation.append(control);parent.append(panel);
  }

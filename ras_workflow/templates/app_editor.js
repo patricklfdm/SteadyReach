@@ -99,7 +99,7 @@ function renderFinalReview(){
  const state=el('p',review.ready?tr('Technical input checks passed. Assumptions remain conditional.','必要输入检查通过。假设仍属于条件性输入。'):tr('Fill the items below, then refresh this list. The solver is paused.','请补齐下列项目并刷新清单，求解器处于等待状态。'),review.ready?'status':'warning');state.id='review-state';screen.append(state);
  if(review.ready||review.errors.length){
   const jump=el('button',review.ready?tr('Go to final confirmation','前往最终确认'):tr('View checks to resolve','查看待处理检查')+' ('+review.errors.length+')');
-  jump.type='button';jump.id='review-next';jump.setAttribute('aria-controls',review.ready?'review-confirmation':'review-issues');
+  jump.type='button';jump.id='review-next';jump.className='primary';jump.setAttribute('aria-controls',review.ready?'review-confirmation':'review-issues');
   jump.onclick=()=>{const target=document.getElementById(review.ready?(dirty||!finalReview?.ready?'review-confirmation':'confirm-parameters'):'review-issues');target.focus({preventScroll:true});target.scrollIntoView({block:'center'});};
   screen.append(jump);
  }

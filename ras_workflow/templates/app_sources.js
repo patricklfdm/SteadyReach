@@ -221,6 +221,8 @@ function renderPreparationActions(parent,actions){
   }
  }
  render(box,actions[0]);
+ box.classList.add('workflow-next');
+ box.querySelector('button')?.classList.add('primary');
  if(actions.length>1){
   const rest=details(box,'Other preparation tasks ('+(actions.length-1)+')','其他准备事项（'+(actions.length-1)+' 组）');
   for(const action of actions.slice(1)){const section=el('section',undefined,'parameter');rest.append(section);render(section,action);}
