@@ -1,7 +1,7 @@
 """Reader-facing bilingual report composition; engineering states stay explicit."""
 from collections import Counter
 from docx.shared import Inches, Pt
-from .common import ROOT, item, read, safe_path, save, sha, utc
+from .common import ROOT, intact, item, read, safe_path, save, sha, utc
 
 REPORT_VARIANTS = (
     ('en', 'full', 'Report_EN'),
@@ -332,7 +332,7 @@ def build(data, plots, folder, language='en', detail='full', details=None):
     return finish(d,cn,full)
 
 
-def generate(summary_path,folder,culvert_details=None,comparisons=(),context=None):
+def generate(summary_path,folder,culvert_details=None,comparisons=(),context=None,*,automatic_decision=None):
     from .report import render
     from .report_data import collect, figures
     summary_path=safe_path(ROOT,summary_path);folder=safe_path(ROOT,folder)
@@ -340,6 +340,14 @@ def generate(summary_path,folder,culvert_details=None,comparisons=(),context=Non
     data=collect(summary_path,comparisons);folder.mkdir(parents=True,exist_ok=True)
     from .report_context import attach
     attach(data,summary_path,context)
+    if automatic_decision:
+        if not intact([automatic_decision]):
+            raise ValueError('Automatic edition ranking changed.')
+        decision=read(ROOT/automatic_decision['path'])
+        if decision['selected_summary']!=item(summary_path):
+            raise ValueError('Edition ranking and report belong to different solver outputs.')
+        data['automatic_decision']=automatic_decision
+        data['sources'].append(automatic_decision)
     plots=figures(data,folder/'figures')
     plots['zh-CN']=figures(data,folder/'figures'/'zh-CN','zh-CN')
     save(folder/'report_data.json',data);save(folder/'figure_manifest.json',plots)
@@ -356,7 +364,15 @@ def generate(summary_path,folder,culvert_details=None,comparisons=(),context=Non
         builder=build
         if data['summary']['hydraulics'].get('model_type')=='river':
             from .river_report import build as builder
-        path=folder/(name+'.docx');builder(data,plots.get(language,plots),folder,language,detail,details).save(path)
+        path=folder/(name+'.docx')
+        doc=builder(data,plots.get(language,plots),folder,language,detail,details)
+        if automatic_decision:
+            from .automatic_decision import lines
+            title,*paragraphs=lines(decision,language=='zh-CN')
+            doc.add_heading(title,1)
+            for paragraph in paragraphs:
+                doc.add_paragraph(paragraph)
+        doc.save(path)
         pdf,n,pages=render(path)
         manifest['reports'].append(dict(language=language,detail=detail,docx=item(path),pdf=item(pdf),pages=n,rendered_pages=[item(p) for p in pages],render_evidence=item(path.parent/'qa'/path.stem/'render_manifest.json')))
     manifest['figure_files']=[item(p) for p in sorted((folder/'figures').rglob('*.png'))]

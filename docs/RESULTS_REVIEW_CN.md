@@ -1,5 +1,7 @@
 # 结果复核、独立修订与可选敏感性
 
+新版参数页启动后会先完成有依据的自动试算并排序。下文的手动工具可用于进一步调查。[自动试算、排序及停止条件](AUTOMATIC_REVIEW_CN.md)
+
 [English](RESULTS_REVIEW_EN.md) | **简体中文** | [用户手册](USER_GUIDE_CN.md)
 
 ## 阅读本次计算说明

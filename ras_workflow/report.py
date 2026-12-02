@@ -74,10 +74,10 @@ def detail_appendix(doc, bundle, chinese):
     doc.add_paragraph(('限制：文本自身不含输出哈希，来源对应依赖记录的界面观察。首组已按显示精度与独立 COM 输出交叉核对。该补充不关闭水力 QA，也不代表工程认可。' if chinese else 'The text has no embedded output hash; attribution relies on the recorded UI observation. First-group values were cross-checked against independent COM output at display precision. This supplement does not close hydraulic QA or grant engineering acceptance.'))
 
 
-def generate(summary_path,folder,culvert_details=None,comparisons=(),context=None):
+def generate(summary_path,folder,culvert_details=None,comparisons=(),context=None,*,automatic_decision=None):
     if read(summary_path).get('hydraulics'):
         from .report_content import generate as readable
-        result=readable(summary_path,folder,culvert_details,comparisons,context)
+        result=readable(summary_path,folder,culvert_details,comparisons,context,automatic_decision=automatic_decision)
     else:
         if comparisons or context:raise ValueError('Comparisons and criteria require computed hydraulic results')
         result=generate_incomplete(summary_path,folder,culvert_details)

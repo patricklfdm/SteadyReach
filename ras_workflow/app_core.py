@@ -352,10 +352,10 @@ def start(key,body):
     if pointer and body.get('review_token') and not deletion_record(key).exists():
         last=read(safe_path(ROOT,pointer))
         if (last.get('project_id')==key and last.get('action')=='run' and
-            last.get('confirmed_review')==body['review_token'] and last.get('status') in ('RUNNING','FINISHED')):
-            if last['status']=='FINISHED' or task_alive(last):
+            last.get('confirmed_review')==body['review_token'] and last.get('status') in ('RUNNING','FINISHED','REVIEW_INTERRUPTED')):
+            if last['status']!='RUNNING' or task_alive(last):
                 return dict(id=key,status=m['status'],task=pointer,reused_request=True)
-    return launch(key,'run',run_review=body.get('review_token'))
+    return launch(key,'run',run_review=body.get('review_token'),automatic=body.get('automatic_review') is True)
 
 def compile_native(m):
     from . import native_review,intake
@@ -420,7 +420,10 @@ def execute_approved(m,cp,*,fresh):
     if (state.get('delivery') or {}).get('status')=='INCOMPLETE':m['status']='RESULTS_READY_MAP_PENDING'
     persist(m,'FINISHED',dict(calculation=state.get('calculation_status'),exit_code=code,summary=m.get('summary')))
     if state.get('calculation_status')=='COMPUTED':
-        # Preview only. Additional native computation keeps its separate consent.
+        from .automatic_review import enabled, execute as review_results
+        if enabled(m):
+            review_results(key)
+            return
         try:
             from .app_next_review import execute
             execute(key)
@@ -431,8 +434,8 @@ class ActiveProjectJob(ValueError):
     """A project draft may be saved while the local worker is occupied."""
 
 
-def launch(key,action,*,run_review=None):
-    if action not in ('prepare','run','resume-run','report','delivery','acquire','analyze','study','catalog','native-export','automatic-prepare','check-batch','next-review','field-run'):raise ValueError('Unknown task')
+def launch(key,action,*,run_review=None,automatic=False):
+    if action not in ('prepare','run','resume-run','report','delivery','acquire','analyze','study','catalog','native-export','automatic-prepare','check-batch','next-review','field-run','automatic-review'):raise ValueError('Unknown task')
     global_state=ROOT/'status/app/active.json'
     with lock(ROOT/'status/app/launch.lock'):
         m=model(key);require_idle(m)
@@ -443,8 +446,14 @@ def launch(key,action,*,run_review=None):
                 if prev['status']=='RUNNING' and task_alive(prev):raise ActiveProjectJob('Another project is processing; keep this draft and wait')
         if action=='run':
             from . import app_parameters
-            app_parameters.confirm(m,run_review)
+            if automatic:
+                app_parameters.confirm(m,run_review,automatic=True)
+            else:
+                app_parameters.confirm(m,run_review)
             persist(m,'START_REQUEST',dict(policy=POLICY,metadata=m['metadata'],gis=m['gis'],revision=m['revision'],named_engineering_review=False))
+        if action=='automatic-review':
+            from .automatic_review import authorize_existing
+            authorize_existing(m, run_review)
         f=folder(key)/'tasks'/unique_id();f.mkdir(parents=True)
         record=f/'task.json';job=dict(project_id=key,action=action,status='RUNNING',started_utc=utc(),log=rel(f/'task.log'))
         if action=='resume-run':job['resume_of']=m.get('task')
@@ -507,6 +516,9 @@ def worker(record):
             elif job['action']=='next-review':
                 from .app_next_review import execute
                 execute(key)
+            elif job['action']=='automatic-review':
+                from .automatic_review import execute
+                execute(key)
             elif job['action']=='run':run(key)
             elif job['action']=='resume-run':
                 from .calculation_recovery import execute
@@ -516,6 +528,8 @@ def worker(record):
                 retry(key)
             else:regenerate(key,job['action'])
         job['status']='FINISHED'
+        if job['action'] in ('run','resume-run','automatic-review') and model(key).get('phase')=='AUTOMATIC_RECOVERY_REQUIRED':
+            job['status']='REVIEW_INTERRUPTED'
     except Exception as e:
         traceback.print_exc();job.update(status='FAILED',error=str(e));m=model(key)
         if job['action']=='delivery':
@@ -591,6 +605,10 @@ def view(key,detail=True):
             if not task_alive(task):result.update(status='INTERRUPTED',errors=['The worker stopped; saved inputs and outputs remain. Retry the task. / 后台进程已停止。输入与已有结果已保留，可重试。'])
             else:result['status']='PROCESSING'
     if not detail:return result
+    if m.get('summary'):
+        from .automatic_review import view as automatic_view, policy
+        result['automatic_result_review']=automatic_view(m)
+        result['automatic_review_policy']=policy()
     parent=result.get('parent_revision') or {}
     if (parent.get('project_id') and 'inherited_sources' not in parent
             and not m.get('active_project') and not m.get('native_review') and m.get('model_type')!='river'):

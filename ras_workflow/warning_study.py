@@ -37,9 +37,14 @@ def category(row):
 def assessment(summary, entry, reference=None):
     hyd = summary['hydraulics']
     verified_profiles(hyd)
-    if not summary.get('native_supplement'):
-        raise ValueError('Full native warnings export required / 请先补齐原生警告导出')
-    bundle = app_outputs.validate(summary['native_supplement'])
+    if summary.get('native_supplement'):
+        bundle = app_outputs.validate(summary['native_supplement'])
+    else:
+        receipt=(summary.get('automatic_native_outputs') or {}).get('receipt')
+        if not receipt or not intact([receipt]):
+            raise ValueError('Full native warnings export required / 请先补齐原生警告导出')
+        raw=read(ROOT/receipt['path'])
+        bundle=app_outputs.inspect(entry,raw.get('files',[]),automatic_receipt=receipt,warnings_only=True)
     if bundle['warning_scope'] not in app_outputs.FULL_SCOPES or not bundle['warnings']:
         raise ValueError('Native warning coverage is incomplete / 原生警告范围不完整')
     bound = read(ROOT/bundle['summary']['path'])['hydraulics']
@@ -86,6 +91,52 @@ def rank(row):
 
 
 def proposals(action, geometry, audit, sampler, maximum):
+    if action in ('crossing_extent','crossing_bend'):
+        from copy import deepcopy
+        from .geometry_auto_qa import extend, terrain_owned
+        from .geometry_qa import spatial_issues
+        from .section_joint import _crosses
+        result=deepcopy(geometry)
+        rows=result['cross_sections']
+        stations=[r['rs'] for r in rows]
+        us=stations.index(geometry['structure']['us_xs_rs'])
+        ds=stations.index(geometry['structure']['ds_xs_rs'])
+        changed,omitted=[],[]
+        protected={stations[i] for i in (us-1,us,ds,ds+1)}
+        if action=='crossing_bend':
+            from .automatic_crossing import bend
+            return bend(geometry,audit['envelope'],sampler,maximum,protected)
+        for i,row in enumerate(rows):
+            water=audit['envelope'][station_key(row['rs'])]
+            if min(row['elevation_ft'][0],row['elevation_ft'][-1])>=water:
+                continue
+            if i in (us-1,us,ds,ds+1) or not terrain_owned(row,sampler) or len(row['cutline_xy'])!=2:
+                omitted.append(dict(rs=row['rs'],reason='PROTECTED_CROSSING_OR_SURVEY'))
+                continue
+            candidate,reason=extend(row,sampler,water,maximum)
+            if not candidate:
+                omitted.append(dict(rs=row['rs'],reason=reason['status']))
+                continue
+            trial=rows[:];trial[i]=candidate
+            if spatial_issues(trial) or any(_crosses(candidate['cutline_xy'],line['xy'])
+                                             for line in geometry['flowlines'] if line['id']!=row['reach_id']):
+                omitted.append(dict(rs=row['rs'],reason='GEOMETRY_CONFLICT'))
+                continue
+            rows[i]=candidate
+            changed.append(dict(rs=row['rs'],**reason))
+        return result,changed,omitted
+    if action=='lateral_coverage':
+        from .lateral_coverage import hydraulic_context, screen
+        summary=read(ROOT/audit['summary']['path'])
+        rows={r['rs']:r for r in geometry['cross_sections']}
+        unresolved=[]
+        for profile in audit['stages']:
+            readings=hydraulic_context(summary,profile)
+            revised,changes,flags=screen(geometry,rows,readings,sampler,maximum)
+            unresolved.extend(flags)
+            if changes:
+                return revised,changes,unresolved
+        return geometry,[],unresolved
     if action=='joint_overbank':
         from .warning_overbank import sweep
         return sweep(geometry,{float(k):v for k,v in audit['envelope'].items()},sampler,maximum,CLEARANCE)
@@ -111,7 +162,9 @@ def make_plan(model, body, folder):
     summary = read(ROOT/model['summary']['path'])
     config, geometry, refs = bound_inputs(summary)
     source = ROOT/model['active_project']
-    if not is_river(geometry) or len(geometry.get('flowlines',[]))!=1:
+    crossing=(body.get('crossing_extent') is True and not is_river(geometry)
+              and len(geometry.get('flowlines',[])) in (1,2) and bool(geometry.get('structure',{}).get('groups')))
+    if not crossing and (not is_river(geometry) or len(geometry.get('flowlines',[]))!=1):
         raise ValueError('Single continuous workflow-built river reach required / 仅支持工作流构建的单一连续河段')
     if read(source)!=config or read(source.parent/config['geometry'])!=geometry:
         raise ValueError('Current inputs differ from the computed baseline')
@@ -124,6 +177,10 @@ def make_plan(model, body, folder):
                 actions=['extent_bend','joint_overbank','infill_downstream','infill_upstream','extent_straight'], added_per_round=10,
                 channel_geometry_basis=geometry.get('channel_geometry_basis'), metrics=base['metrics'],
                 kept_fixed=['discharge','Manning coefficients','boundaries','flow regime','original channel and banks'])
+    if body.get('lateral_review') is True:
+        spec['actions'].insert(0,'lateral_coverage')
+    if crossing:
+        spec['actions']=['crossing_extent','crossing_bend']
     save(folder/'specification.json', spec)
     plan = dict(id=KIND, analysis_kind=KIND, case_kind=config['case_kind'],project_id=config['project_id'],
                 scenario_id=model['scenario'], status='DRAFT_REQUIRES_REVIEW', specification=item(folder/'specification.json'),
@@ -186,7 +243,7 @@ def search(folder,sp,plan,rp,review,timeout):
     stop = 'BUDGET_REACHED'
     for number in range(1,spec['maximum_rounds']+1):
         best = cases[recommendation][1]['metrics']
-        if not best['warnings'] and not best['errors'] and not best['low_ends']:
+        if not best['warnings'] and not best['errors'] and not best['low_ends'] and 'lateral_coverage' not in spec['actions']:
             stop = 'ZERO_WARNINGS_AND_CLEAR_ENDS'
             break
         if best['errors']:
@@ -216,7 +273,15 @@ def search(folder,sp,plan,rp,review,timeout):
                 if signature in seen:
                     continue
                 seen.add(signature)
-                if not validate_layout(g,new):
+                if action=='crossing_extent':
+                    from .coverage_study import validate_extension
+                    validate_extension(g,new,sampler,maximum)
+                elif action=='crossing_bend':
+                    from .automatic_crossing import valid
+                    if not valid(g,new):
+                        skips.append(dict(parent=parent,action=action,reason='GEOMETRY_CONFLICT'))
+                        continue
+                elif not validate_layout(g,new):
                     skips.append(dict(parent=parent,action=action,reason='GEOMETRY_CONFLICT'))
                     continue
                 from .bank_reach import refresh
@@ -276,7 +341,7 @@ def search(folder,sp,plan,rp,review,timeout):
         attempts.append(dict(id=key,parent=parent,action=action,proposal=item(dest/'proposal.json')))
         recommendation = min(cases,key=lambda k:rank(cases[k][1]))
     best = cases[recommendation][1]
-    if not best['metrics']['warnings'] and not best['metrics']['errors'] and not best['metrics']['low_ends']:
+    if not best['metrics']['warnings'] and not best['metrics']['errors'] and not best['metrics']['low_ends'] and stop not in ('COMPUTATION_INCOMPLETE','NATIVE_EVIDENCE_INCOMPLETE','BUDGET_REACHED'):
         stop='ZERO_WARNINGS_AND_CLEAR_ENDS'
     lowest = min(cases,key=lambda k:(cases[k][1]['metrics']['errors'],cases[k][1]['metrics']['warnings'],rank(cases[k][1])))
     journal.update(finished_utc=utc(),stop=stop)
@@ -289,7 +354,8 @@ def search(folder,sp,plan,rp,review,timeout):
         summaries.append(dict(id=k,metrics=audit['metrics'],codes=audit['codes'],audit=item(dest),native_file=audit['native_file'],project=item(project)))
     residual = [r for r in best['records'] if r['severity']!='NOTE']
     from .warning_paths import review as review_paths
-    paths=review_paths(cases[recommendation][0],best,sampler)
+    paths=(review_paths(cases[recommendation][0],best,sampler) if is_river(geometry)
+           else dict(status='CROSSING_REQUIRES_STRUCTURE_FLOW_REVIEW',locations=0,intervals=[],unavailable=[]))
     save(folder/'divided_paths.json',paths)
     screened=[v['tests'].get('100',{}) for v in paths['intervals']]
     path_counts=dict(locations=paths['locations'],intervals=len(screened),connected=sum(v.get('at_stage') is True for v in screened),

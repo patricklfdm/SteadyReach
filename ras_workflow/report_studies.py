@@ -26,11 +26,17 @@ def collect(summary_path, summary):
     # Search only the baseline's project, excluding studies of prior revisions.
     project = safe_path(ROOT, 'projects/' + summary['configuration']['project_id'])
     studies, sources = [], []
-    for path in sorted((project / 'studies').glob('*/prepared/analysis.json')):
+    paths=list((project / 'studies').glob('*/prepared/analysis.json'))
+    auto=project/'auto'
+    paths.extend(auto.glob('*/s/*/prepared/analysis.json'))
+    paths.extend(auto.glob('*/xs/*/analysis.json'))
+    for path in sorted(paths):
         analysis = read(path)
         study_entry = analysis.get('study')
         if not study_entry: continue
         plan = read(safe_path(ROOT, study_entry['path']))
+        if path.is_relative_to(auto) and plan['evidence'][0]!=target:
+            continue
         if plan.get('analysis_kind') == 'coverage_repair':
             if analysis.get('status') == 'INCOMPLETE':
                 continue

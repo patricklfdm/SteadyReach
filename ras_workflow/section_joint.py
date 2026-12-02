@@ -15,8 +15,7 @@ MAX_SEARCH_NODES = 100000
 
 def flow_crossing(cut,line):
     """Return the unique along-flowline location, merging duplicate vertex hits."""
-    a,b=np.asarray(cut,float)
-    u=b-a
+    cut=np.asarray(cut,float)
     hits=[]
     distance=0.
     cross=lambda x,y:float(x[0]*y[1]-x[1]*y[0])
@@ -24,11 +23,15 @@ def flow_crossing(cut,line):
         c,d=np.asarray(c,float),np.asarray(d,float)
         v=d-c
         length=float(np.linalg.norm(v))
-        denominator=cross(u,v)
-        if abs(denominator)<1e-9:
-            if intersects(a,b,c,d):
-                return None
-        else:
+        if not length:
+            continue
+        for a,b in zip(cut,cut[1:]):
+            u=b-a
+            denominator=cross(u,v)
+            if abs(denominator)<1e-9:
+                if intersects(a,b,c,d):
+                    return None
+                continue
             t=cross(c-a,v)/denominator
             fraction=cross(c-a,u)/denominator
             if -1e-9<=t<=1+1e-9 and -1e-9<=fraction<=1+1e-9:

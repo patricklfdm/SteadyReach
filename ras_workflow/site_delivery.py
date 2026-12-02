@@ -204,7 +204,7 @@ def cached_imagery(package,crs,bounds,allow_new_extent=False):
                 requested_map_bounds=list(bounds),coverage=inherited_coverage or 'MATCHING_MAP_EXTENT',previous_receipt=item(receipt),previous_manifest=item(package/'PACKAGE_MANIFEST.json'),network_requests=0)
 
 
-def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False):
+def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False,*,automatic_decision=None,selected_reports=None):
     summary_path=safe_path(ROOT,summary_path);summary=read(summary_path);c=summary['configuration'];h=summary.get('hydraulics')
     if not h:raise ValueError('A verified actual solver run is required for a computed delivery')
     from .report_data import collect
@@ -245,10 +245,18 @@ def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False
         if engine['status']!='READY':raise ValueError('Verified HEC-RAS installation is needed to prepare portable terrain')
         copy_file(ROOT/engine['runtime']['path'],project.parent/'msvcr100.dll')
         engine['native_length_unit']=c.get('native_length_unit','international ft')
-        from .report_catalog import inspect as editions
-        catalog=editions(summary_path)
-        if catalog['issues'] or not catalog['latest']:raise ValueError('Latest report evidence requires review: '+str(catalog['issues']))
-        report_manifest=ROOT/catalog['latest']['manifest']['path'];rm=catalog['latest']['content']
+        from .report_catalog import inspect as editions, validate as validate_reports
+        if selected_reports is not None:
+            if not automatic_decision or not intact([selected_reports,automatic_decision]):
+                raise ValueError('The selected report or automatic decision receipt changed.')
+            report_manifest=safe_path(ROOT,selected_reports['path'])
+            rm=validate_reports(summary_path,report_manifest)
+            if automatic_decision not in rm.get('supplementary_sources',[]):
+                raise ValueError('The selected report does not bind this automatic decision.')
+        else:
+            catalog=editions(summary_path)
+            if catalog['issues'] or not catalog['latest']:raise ValueError('Latest report evidence requires review: '+str(catalog['issues']))
+            report_manifest=ROOT/catalog['latest']['manifest']['path'];rm=catalog['latest']['content']
         for row in rm['reports']:
             for key in ['docx','pdf']:
                 e=row[key]
@@ -402,6 +410,19 @@ def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False
             from .field_results import lines
             text+='\n'+'\n'.join(lines(feedback,False)+['']+lines(feedback,True))+'\n'
             for directory in (full,minimal):save(directory/'Field_review.json',feedback)
+        if automatic_decision:
+            from .automatic_decision import lines
+            if not intact([automatic_decision]) or automatic_decision not in rm['supplementary_sources']:
+                raise ValueError('Recommended package requires matching verified edition reports.')
+            decision=read(ROOT/automatic_decision['path'])
+            if decision['selected_summary']!=item(summary_path):
+                raise ValueError('Recommended package and ranking differ.')
+            result['automatic_decision']=automatic_decision
+            for directory in (full,minimal):
+                copy_file(ROOT/automatic_decision['path'],directory/'Edition_ranking.json')
+                for cn,language in ((False,'en'),(True,'zh-CN')):
+                    (directory/('Edition_review.'+language+'.txt')).write_text('\n'.join(lines(decision,cn))+'\n',encoding='utf-8-sig')
+            text+='\nSee Edition_review.en.txt / 请阅 Edition_review.zh-CN.txt\n'
         for folder in [full,minimal]:(folder/'READ_ME.txt').write_text(text,encoding='utf-8-sig')
         comparison=('PACKAGE COMPARISON / 交付包比较\n\nBoth: native inputs/results, runtime, opening instructions; when mapped: Terrain, CRS, offline imagery (if available), contour SHP and English exhibit.\n'
             'Complete only: editable QGIS project/layouts, English/Chinese exhibits, detailed bilingual DOCX/PDF reports, original input snapshots and run/QA evidence.\n'

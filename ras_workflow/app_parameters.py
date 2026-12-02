@@ -455,6 +455,8 @@ def review(m):
         inputs=data,fields=fields,native=native,errors=errors,ready=not errors,created_utc=utc(),engineering_acceptance='NOT_ASSESSED',
         boundary_notices=boundary_notices,refreshed_equivalent_fields=[change['field'] for change in refreshed],
         attention=[] if native else attention(m, fields), feasibility=feasibility)
+    from .automatic_review import policy
+    packet['automatic_review_policy'] = policy()
     if m.get('intake_return'):
         from .return_scope import assess as return_scope
         packet['return_scope']=return_scope(m,fields)
@@ -475,9 +477,13 @@ def verify(m,token):
     if not packet['ready']:raise ValueError('Required inputs remain unresolved / 必要输入尚未补齐')
     return packet
 
-def confirm(m,token):
+def confirm(m,token,automatic=False):
     from . import app_core as core
     packet=verify(m,token)
+    if automatic:
+        from .automatic_review import policy
+        if packet.get('automatic_review_policy') != policy():
+            raise ValueError('Refresh the displayed automatic review limits before starting.')
     if m.get('intake_return'):
         from .return_scope import assess
         if assess(m,packet['fields'])!=packet.get('return_scope'):raise ValueError('Source confirmation changed. Review this edition again.')
@@ -489,6 +495,8 @@ def confirm(m,token):
             d['revision']+=1;save(sp.parent/'draft.json',d)
     receipt=dict(action='CONFIRM_DISPLAYED_PARAMETERS_AND_RUN',review=m['pending_review'],reviewed_fingerprint=packet['fingerprint'],
         execution_fingerprint=digest(binding(m)),created_utc=utc(),engineering_acceptance='NOT_ASSESSED',identity='LOCAL_USER_ACTION_NO_NAME_REQUIRED')
+    if automatic:
+        receipt['automatic_review_policy'] = packet['automatic_review_policy']
     if packet.get('return_scope'):receipt['return_scope']=packet['return_scope']
     path=core.folder(m['id'])/'reviews'/unique_id()/'confirmation.json';save(path,receipt)
     m['run_confirmation']=item(path);core.persist(m,'CONFIRM_PARAMETERS',dict(confirmation=m['run_confirmation']))

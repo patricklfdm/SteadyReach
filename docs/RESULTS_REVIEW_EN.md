@@ -1,5 +1,7 @@
 # Results, revisions and optional sensitivity
 
+Starting from the current parameter page runs the bounded trials and ranks editions. Use the manual tools below for further investigation. [Automatic trials, ranking and stop conditions](AUTOMATIC_REVIEW_EN.md)
+
 **English** | [简体中文](RESULTS_REVIEW_CN.md) | [User guide](USER_GUIDE_EN.md)
 
 ## Read the edition brief

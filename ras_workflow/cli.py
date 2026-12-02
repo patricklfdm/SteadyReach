@@ -52,10 +52,12 @@ def solve(dest,path,c,s,g,engine,attempt,timeout,native_terrain=None):
     save(dest/'manifest.json',receipt)
     return hyd
 
-def execute(path,scenario_id,fresh=False,timeout=180,receipt_path=None):
+def execute(path,scenario_id,fresh=False,timeout=180,receipt_path=None,*,trial_only=False):
     from . import intake
     requested=safe_path(ROOT,path);path=intake.resolve(requested)
     path,c=inputs.load(path);base=path.parent
+    if trial_only and c.get('delivery',{}).get('enabled',True):
+        raise ValueError('A native-only trial requires a separate study case with delivery disabled.')
     s=next((v for v in c['scenarios'] if v['id']==scenario_id),None)
     if s is None:raise ValueError('Unknown scenario: '+scenario_id)
     with lock(base/'project.lock'):
@@ -152,14 +154,20 @@ def execute(path,scenario_id,fresh=False,timeout=180,receipt_path=None):
         if session:summary['intake']=dict(session=session['session'],packet=session['packet'],resume_project=rel(requested),scenario=session['scenario'])
         if hyd:summary['hydraulic_results']=item((ROOT/hyd['raw_hdf']['path']).parent.parent/'hydraulic_results.json')
         if hyd:
-            from .app_outputs import attach_automatic
+            from .app_outputs import attach_automatic, export_saved
             execution=read((ROOT/hyd['raw_hdf']['path']).parent.parent/'execution.json')
             attach_automatic(summary,folder/'native_outputs',execution.get('native_export'),execution.get('native_export_error'))
+            if summary['automatic_native_outputs']['status']=='UNAVAILABLE' and not execution.get('native_export'):
+                try:
+                    summary=export_saved(summary,folder/'native_export_retry')
+                except (OSError,ValueError,RuntimeError) as error:
+                    save(folder/'native_export_retry_error.json',dict(error=str(error)))
             print('Native outputs: '+summary['automatic_native_outputs']['status'],flush=True)
         save(folder/'summary.json',summary)
         report_start=time.monotonic()
-        try:report.generate(folder/'summary.json',folder/'reports')
-        except Exception as e:errors.append('Report: '+str(e));save(folder/'report_error.json',dict(error=str(e),traceback=traceback.format_exc()))
+        if not trial_only:
+            try:report.generate(folder/'summary.json',folder/'reports')
+            except Exception as e:errors.append('Report: '+str(e));save(folder/'report_error.json',dict(error=str(e),traceback=traceback.format_exc()))
         delivery_start=time.monotonic();timings['reports']=round(delivery_start-report_start,3)
         delivery_result=None
         if hyd and (folder/'reports/report_manifest.json').exists() and c.get('delivery',{}).get('enabled',True):
@@ -195,7 +203,7 @@ def execute(path,scenario_id,fresh=False,timeout=180,receipt_path=None):
             summary=item(folder/'summary.json'),artifacts=artifacts,
             inputs=current_inputs,code=code_identity(),errors=errors,
             calculation_status=summary['calculation_status'],workflow_status=terminal,solver_reused=summary['solver_reused'],
-            report_status='GENERATED_PENDING_VISUAL_REVIEW' if (folder/'reports/report_manifest.json').exists() else 'FAILED',
+            report_status='DEFERRED_TO_SELECTED_EDITION' if trial_only else 'GENERATED_PENDING_VISUAL_REVIEW' if (folder/'reports/report_manifest.json').exists() else 'FAILED',
             delivery=delivery_result,
             created_utc=utc(),engineering_acceptance='NOT_ASSESSED')
         save(folder/'attempt_receipt.json',receipt)

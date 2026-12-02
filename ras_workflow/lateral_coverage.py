@@ -14,7 +14,7 @@ SIGNIFICANT_SHARE = .20
 SHARE_CHANGE = .15
 
 
-def hydraulic_context(summary, profile_name=None):
+def hydraulic_context(summary, profile_name=None, *, partial_sides=False):
     h=summary['hydraulics']
     if not intact([h['raw_hdf']]):
         raise ValueError('The parent result HDF changed')
@@ -33,8 +33,14 @@ def hydraulic_context(summary, profile_name=None):
             raise ValueError('Native floodplain tables do not match the profile and station inventory')
         flow=block['Flow'][profile];levels=block['Water Surface'][profile]
         left=extra['Flow Left OB'][profile];right=extra['Flow Right OB'][profile]
-        return {rs:(float(z),float(l/q),float(r/q)) for rs,z,q,l,r in zip(ids,levels,flow,left,right)
-                if q>0 and all(np.isfinite(v) and abs(v)<1e20 for v in (z,q,l,r))}
+        result={}
+        for rs,z,q,l,r in zip(ids,levels,flow,left,right):
+            if q<=0 or not all(np.isfinite(v) and abs(v)<1e20 for v in (z,q)):
+                continue
+            sides=[float(v/q) if np.isfinite(v) and abs(v)<1e20 else None for v in (l,r)]
+            if partial_sides or None not in sides:
+                result[rs]=(float(z),*sides)
+        return result
 
 
 def screen(geometry, old, readings, sampler, maximum):

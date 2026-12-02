@@ -9,7 +9,7 @@ def prepare(key,body):
     return prepare_model(m,body)
 
 
-def prepare_model(m,body,verified_changes=None):
+def prepare_model(m,body,verified_changes=None,*,automatic_folder=None,range_model=None):
     key=m['id']
     if body.get('revision')!=m['revision']:raise ValueError('Project changed; reload')
     if not m.get('active_project') or not m.get('summary') or not intact([m['summary']]):raise ValueError('Compute a baseline before preparing a sensitivity batch')
@@ -36,7 +36,7 @@ def prepare_model(m,body,verified_changes=None):
     range_sources=[]
     if body.get('range_token'):
         from .sensitivity_ranges import resolve
-        choices,range_sources=resolve(m,body)
+        choices,range_sources=resolve(range_model or m,body)
     if not isinstance(choices,list) or not 1<=len(choices)<=4:raise ValueError('Choose 1–4 parameters (up to eight variants plus baseline)')
     c=read(ROOT/m['active_project']);g=read((ROOT/m['active_project']).parent/c['geometry']);sc=next(s for s in c['scenarios'] if s['id']==m['scenario'])
     allowed={'scenario.channel_n','scenario.overbank_n','boundary_slopes.upstream','boundary_slopes.downstream'}
@@ -46,6 +46,14 @@ def prepare_model(m,body,verified_changes=None):
             if g.get('boundaries',{}).get(side,{}).get('type')!='normal_depth' or side=='upstream' and g.get('flow_regime')=='subcritical':allowed.discard('boundary_slopes.'+side)
         if g.get('boundaries',{}).get('downstream',{}).get('type')=='known_stage':
             allowed|={f'boundaries.downstream.stages_ft.{i}' for i in range(len(sc['profiles']))}
+    if range_model is not None:
+        from .sensitivity_ranges import controls
+        from .revision_inputs import bound_inputs
+        original,original_geometry,_=bound_inputs(read(ROOT/range_model['summary']['path']))
+        for settings, shape in ((original,original_geometry),(c,g)):
+            values={r['path']:r['value'] for r in controls(settings,shape,m['scenario']) if not r['inactive']}
+            if any(row['path'] not in values or values[row['path']]!=row['range_record']['baseline'] for row in choices):
+                raise ValueError('The adopted sensitivity range does not apply to this edition.')
     topics=[];cases=[];seen=set()
     for i,v in enumerate(choices):
         path=v.get('path');low=v.get('low');high=v.get('high')
@@ -81,12 +89,14 @@ def prepare_model(m,body,verified_changes=None):
             else:fresh.append(case)
         cases=fresh
         if not cases:return dict(reused=reused,entry=None,plan=None)
-    out=core.folder(key)/'studies'/unique_id();spec=dict(id='sensitivity',case_kind=c['case_kind'],purpose='User-selected local sensitivity comparison; not automatic design acceptance',sources=[m['summary']]+range_sources,measurement_topics=topics,cases=cases,delivery_enabled=False)
+    out=automatic_folder or core.folder(key)/'studies'/unique_id();spec=dict(id='sensitivity',case_kind=c['case_kind'],purpose='Conditional comparison at documented parameter ranges',sources=[m['summary']]+range_sources,measurement_topics=topics,cases=cases,delivery_enabled=False)
     if verified_changes is not None:
         spec['computed_baseline'] = m['summary']
     save(out/'specification.json',spec);path=study.prepare(ROOT/m['active_project'],m['scenario'],out/'specification.json',out/'prepared')
-    m['pending_study']=item(path);core.persist(m,'PREPARE_SENSITIVITY',dict(study=m['pending_study']))
-    return dict(token=m['pending_study']['sha256'],entry=m['pending_study'],plan=read(path),reused=reused,warning='Each case is a real HEC-RAS run. Only the displayed ranges are tested; no interaction or convergence claim.')
+    entry=item(path)
+    if automatic_folder is None:
+        m['pending_study']=entry;core.persist(m,'PREPARE_SENSITIVITY',dict(study=entry))
+    return dict(token=entry['sha256'],entry=entry,plan=read(path),reused=reused,warning='Each case is a real HEC-RAS run. Only the displayed ranges are tested; no interaction or convergence claim.')
 
 
 def start(key,body):

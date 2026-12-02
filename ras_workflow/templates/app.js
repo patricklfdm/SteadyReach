@@ -444,6 +444,7 @@ function updateProcessing(m){
  const region=document.getElementById('task-progress');
  region.replaceChildren();region.append(el('p',m.phase?.startsWith('CHECK_BATCH_')?checkStepName(m.phase.slice(12).toLowerCase()):({RUN:tr('Starting HEC-RAS','正在启动 HEC-RAS'),HEC_RAS_REPORTS_DELIVERY:tr('Calculating and preparing reports and maps','正在计算并制作报告与地图'),PREPARE:tr('Preparing model inputs','正在准备模型输入')})[m.phase]||m.phase));if(m.check_batch_progress)renderCheckBatchProgress(region,m.check_batch_progress);if(m.study_progress)renderStudyProgress(region,m.study_progress);
  document.getElementById('task-record').textContent=JSON.stringify(m.job,null,2);
+ if(m.automatic_result_review?.state==='RUNNING')renderAutomaticResultReview(region,m);
  if(m.pause_between_cases==='available')region.append(button('Pause after the current trial','完成当前工况后暂停',async()=>{
   await api('checks-pause',{id:m.id,token:m.active_check_batch.plan.sha256});
   notify(tr('Pause requested. The current trial can finish.','已请求暂停，当前工况会先完成。'));await open(m.id);
@@ -584,6 +585,7 @@ function renderBanks(parent,review){
 function renderResults(screen){
  const r=current.results,pages=resultPages(screen);
  const overview=pages.overview;
+ renderAutomaticResultReview(overview,current);
  const recovery=details(pages.review,'Task details and recovery','批次详情与恢复',false,'result-task-recovery');
  recovery.id='qa-tool-recovery';
  renderTaskRecovery(recovery,current);
@@ -603,7 +605,7 @@ function renderResults(screen){
  if(batchHeadline(current))summary.prepend(button('Review unfinished checks','查看未完成的复核',()=>openGuidanceTool('recovery')));
  else if(recovery.childElementCount)summary.prepend(button('Review task and recovery options','查看任务详情与恢复操作',()=>openGuidanceTool('recovery')));
 
- overview.append(el('h2',tr('Hydraulic results','水力计算结果')));
+ overview.append(el('h2',current.automatic_result_review?.result?tr('Original calculation results','原始计算结果'):tr('Hydraulic results','水力计算结果')));
  const fmt=v=>v==null?'—':Number(v).toFixed(3);
  const river=current.model_type==='river';
  const columns=river?[tr('Upstream WSE (ft)','上端水位 (ft)'),tr('Downstream WSE (ft)','下端水位 (ft)'),tr('Max channel velocity (ft/s)','最大主槽流速 (ft/s)')]:[tr('Headwater (ft)','进口水位 (ft)'),tr('Tailwater (ft)','出口水位 (ft)'),tr('Inlet velocity (ft/s)','进口流速 (ft/s)'),tr('Road flow (cfs)','路面流量 (cfs)')];
@@ -621,9 +623,17 @@ function renderResults(screen){
  renderResultTools(pages.review,pages.delivery);
  const delivery=pages.delivery;
  const files=el('section',undefined,'delivery-files');
+ if(current.automatic_result_review?.result){
+  const selected=el('section');
+  selected.append(el('h2',tr('Recommended handoff','推荐交付')));
+  renderAutomaticResultReview(selected,current);
+  selected.lastChild.removeAttribute('id');
+  pages.delivery.prepend(selected);
+ }
  const packages=el('section',undefined,'delivery-files');
- delivery.prepend(files,packages);
- files.append(el('h2',tr('Reports','报告')));
+ if(current.automatic_result_review?.result)delivery.firstChild.after(files,packages);
+ else delivery.prepend(files,packages);
+ files.append(el('h2',current.automatic_result_review?.result?tr('Original calculation reports','原始计算报告'):tr('Reports','报告')));
  const reports=current.report_files||[];
  const pdf=el('div',undefined,'actions');files.append(pdf);
  const other=reports.some(f=>!f.name.toLowerCase().endsWith('.pdf'))?details(files,'Editable report files','可编辑版报告'):null;
@@ -634,7 +644,7 @@ function renderResults(screen){
   (f.name.toLowerCase().endsWith('.pdf')?pdf:other).append(a);
  }
  if(!reports.length)files.append(el('p',tr('Report files are pending.','报告文件待生成。'),'warning'));
- packages.append(guidanceTarget(el('h2',tr('Delivery packages','交付包')),'recipient'));
+ packages.append(guidanceTarget(el('h2',current.automatic_result_review?.result?tr('Original calculation packages','原始计算交付包'):tr('Delivery packages','交付包')),'recipient'));
  if(d){
   packages.append(el('p',tr('Delivery status: ','交付状态：')+deliveryState(d.status),d.status==='INCOMPLETE'?'warning':'status'));
   const packageLinks=el('div',undefined,'actions');packages.append(packageLinks);

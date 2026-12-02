@@ -242,6 +242,10 @@ def create():
                     elif route=='qgis-preview':
                         from .app_desktop import qgis
                         result=qgis(key,body)
+                    elif route=='automatic-review':
+                        if body.get('confirmed') is not True:
+                            raise ValueError('Confirm the displayed automatic review scope.')
+                        result=core.launch(key,'automatic-review',run_review=body.get('token'))
                     elif route=='next-review':
                         from .app_next_review import queue
                         result=queue(key,body)

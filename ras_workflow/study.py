@@ -129,6 +129,12 @@ def reviewed(study_path, review_path):
     entries = [study['specification']] + study['source_inputs'] + study['evidence']
     entries += [c[k] for c in study['cases'] for k in ['draft', 'geometry']]
     if not intact(entries): raise ValueError('Study source or prepared case changed; review again')
+    if review.get('authorization'):
+        if not intact([review['authorization']]):
+            raise ValueError('Automatic study authorization changed.')
+        permission=read(ROOT/review['authorization']['path'])
+        if permission.get('project_id')!=study['project_id'] or permission.get('action') not in ('CONFIRM_AUTOMATIC_RESULT_REVIEW','AUTOMATIC_REVIEW_FROM_START'):
+            raise ValueError('Automatic study belongs to another project.')
     return study_path, study, review_path, review
 
 
@@ -235,7 +241,9 @@ def run_case(sp, study, rp, review, case, journal, journal_path, timeout):
             catalog = inspect(summary_path)
             latest = catalog['latest']
             record.update(run_id=hyd['run_id'], reused_calculation=True, report_issues=catalog['issues'])
-            if latest:
+            if review.get('authorization'):
+                record['report_status']='DEFERRED_TO_SELECTED_EDITION'
+            elif latest:
                 record.update(reports=latest['manifest'], reports_reused=True)
                 if previous.get('report_recovery') and intact([previous['report_recovery']]):
                     record['report_recovery'] = previous['report_recovery']
@@ -244,7 +252,15 @@ def run_case(sp, study, rp, review, case, journal, journal_path, timeout):
                 record.update(report_recovery=recovery, reports=read(ROOT/recovery['path'])['reports'], reports_reused=False)
             record.update(exit_code=0, status='COMPUTED', errors=[])
         else:
-            code = execute(str(dest/'project.json'), study['scenario_id'], timeout=timeout)
+            if review.get('authorization'):
+                import shutil
+                reserve=read(ROOT/review['authorization']['path'])['policy']['reserve_mib']*1024**2
+                if shutil.disk_usage(dest).free < reserve:
+                    raise OSError('Free space on the project drive before resuming this native trial.')
+                code=execute(str(dest/'project.json'),study['scenario_id'],timeout=timeout,trial_only=True)
+                record['report_status']='DEFERRED_TO_SELECTED_EDITION'
+            else:
+                code=execute(str(dest/'project.json'),study['scenario_id'],timeout=timeout)
             state = read(dest/'state.json')
             record.update(exit_code=code, status='COMPUTED' if code == 0 else 'BLOCKED' if code == 2 else 'FAILED',
                           summary=state['latest_summary'], errors=state.get('errors', []))

@@ -53,6 +53,8 @@ Application code and original documentation: [MIT License](LICENSE). Bundled pub
 
 ## Results and follow-up changes
 
+Confirm the inputs once to start the baseline, automatic review and eligible repeat runs. Open the ranked editions to see the recommendation, remaining evidence needs and both delivery packages. [Automatic review and stopping criteria](docs/AUTOMATIC_REVIEW_EN.md)
+
 Save selected candidates, associations and banks together. Results supports independent revisions, native-table cross-checks, synchronized reports/packages, wet-edge plots, source-based sensitivity ranges with one batch confirmation and launching a QGIS review copy. See [result operations](docs/RESULTS_REVIEW_EN.md). Local flow paths, structural interpretation and engineering acceptance still require judgment.
 
 River reports now include native-input readback and completed baseline-bound sensitivity studies. Use **Update reports and both packages** once after a study. Complete packages retain portable sensitivity evidence and imagery acquisition records. See [River-reach guide](docs/RIVER_REACH_EN.md).

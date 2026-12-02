@@ -31,7 +31,7 @@ def coordinates(cut, chain, stations):
     return np.column_stack([np.interp(stations, chain, cut[:, axis]) for axis in (0, 1)])
 
 
-def extend_ends(geometry, stages, sampler, maximum, clearance, allow_bends):
+def extend_ends(geometry, stages, sampler, maximum, clearance, allow_bends, protected=(), other_lines=()):
     """Keep original samples. Bend only beyond the old endpoint, in an inferred floodplain direction."""
     output = deepcopy(geometry)
     rows = output['cross_sections']
@@ -45,6 +45,9 @@ def extend_ends(geometry, stages, sampler, maximum, clearance, allow_bends):
             if row['elevation_ft'][j] > water + clearance:
                 continue
             record = dict(rs=row['rs'], side=side)
+            if row['rs'] in protected:
+                excluded.append(dict(**record, reason='PROTECTED_CROSSING_OR_SURVEY'))
+                continue
             if any(row.get(k) for k in CONTROLS):
                 excluded.append(dict(**record, reason='SECTION_SPECIFIC_CONTROLS'))
                 continue
@@ -99,6 +102,8 @@ def extend_ends(geometry, stages, sampler, maximum, clearance, allow_bends):
                 last = int(dry_idx[0]) + 4
                 point = end + distances[last]*unit
                 extension = [end, point]
+                if any(_crosses(extension, other) for other in other_lines):
+                    continue
                 if _crosses(extension, line) or any(_crosses(extension, other['cutline_xy'])
                                                      for k, other in enumerate(rows) if k != i):
                     continue

@@ -197,7 +197,7 @@ def confirm_geometry(geometry, confirmation, basis=None):
     return result
 
 
-def prepare(model, body):
+def prepare(model, body, *, automatic_folder=None):
     from . import app_core as core
     from .inputs import dependencies, gate, geometry_errors, load
     from .qa_review import load_summary
@@ -269,7 +269,7 @@ def prepare(model, body):
     if not selected:
         variants = []
     import os
-    folder = core.folder(model['id'])/'studies'/unique_id()/'prepared'
+    folder = automatic_folder or core.folder(model['id'])/'studies'/unique_id()/'prepared'
     folder.mkdir(parents=True)
     specification = dict(type='section_spacing', scope=scope, selection=selection, deferred_intervals=deferred,
                          intervals=selected, excluded_intervals=excluded,
@@ -314,6 +314,8 @@ def prepare(model, body):
     plan['map_geometry'] = dict(flowline=line, retained=[dict(rs=r['rs'], cutline_xy=r['cutline_xy'])
                                                       for r in geometry['cross_sections']])
     save(folder/'study.json', plan)
-    model['pending_study'] = item(folder/'study.json')
-    core.persist(model, 'PREPARE_SPACING', dict(study=model['pending_study']))
-    return dict(token=model['pending_study']['sha256'], entry=model['pending_study'], plan=plan)
+    entry = item(folder/'study.json')
+    if automatic_folder is None:
+        model['pending_study'] = entry
+        core.persist(model, 'PREPARE_SPACING', dict(study=entry))
+    return dict(token=entry['sha256'], entry=entry, plan=plan)

@@ -16,7 +16,9 @@ AUTOMATIC_SCOPE='ALL_COMPUTED_PROFILES_VERIFIED_SINGLE_REACH'
 FULL_SCOPES=('ALL_REQUESTED_PROFILES_USER_CONFIRMED',AUTOMATIC_SCOPE)
 
 
-def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None,*,field_sources=True):
+def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None,*,field_sources=True,warnings_only=False):
+    if warnings_only and not automatic_receipt:
+        raise ValueError('A bound native export receipt is required for warning-only review.')
     if not intact([summary_entry]+files):raise ValueError('Source or solver summary changed')
     summary=read(ROOT/summary_entry['path']);h=summary['hydraulics'];verified_profiles(h)
     controller=read(ROOT/h['raw_controller']['path']);hdf=ROOT/h['raw_hdf']['path']
@@ -53,6 +55,8 @@ def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None,*,f
                 pi,p,gi,name=found[0];key=(p['profile_id'],name)
                 if key in seen:raise ValueError('Duplicate profile/group export')
                 seen.add(key);v=parsed['values'];g=groups[gi]
+                if warnings_only:
+                    continue
                 checked={}
                 def compare_display(label,value,reference):
                     checked[label]=reference
@@ -117,6 +121,9 @@ def inspect(summary_entry,files,scope_confirmed=False,automatic_receipt=None,*,f
     if field_sources:
         bundle['schema']='native_supplement_2'
         bundle['warning_source']=warnings['source'] if warnings else None
+    if warnings_only:
+        bundle['missing_groups']=[dict(profile=p,group=g) for p,g in sorted(expected)]
+        bundle['method']='OWNED_NATIVE_WARNINGS_ONLY_GROUP_VALUES_UNVERIFIED'
     return bundle
 
 
@@ -176,19 +183,17 @@ def attach_automatic(summary,output,receipt_entry=None,error=None):
     return summary
 
 
-def retry(key):
-    """Read an isolated copy of saved native results; never recompute or edit the source."""
+def export_saved(summary,out):
+    """Read an isolated copy of the sealed results without invoking the solver."""
     import shutil
     from . import native,native_session
-    m=core.model(key);summary_entry=m.get('summary')
-    if not summary_entry or not intact([summary_entry]):raise ValueError('No intact result to export')
-    summary=read(ROOT/summary_entry['path']);h=summary['hydraulics'];verified_profiles(h)
+    h=summary['hydraulics'];verified_profiles(h)
     if native_session.export_desktop()=='UNAVAILABLE':
         raise RuntimeError('Interactive desktop unavailable. Reconnect the unlocked Windows session and retry native export. / 请重连已解锁的 Windows 会话，再重试原生导出。')
     source=(ROOT/h['raw_hdf']['path']).parent;request=read(source.parent/'request.json')
     engine=native.discover()
     if engine.get('status')!='READY':raise ValueError(str(engine.get('blocking_items',engine)))
-    out=core.folder(key)/'result_editions'/unique_id();target=out/'export_job/project'
+    target=out/'export_job/project'
     target.mkdir(parents=True)
     # Native support files retain their names and contents. No prior export is copied.
     for path in source.iterdir():
@@ -198,7 +203,14 @@ def retry(key):
     request.update(operation='native_export',project=rel(project),engine=engine,export_sources=sources)
     request.pop('native_terrain',None);save(out/'export_job/request.json',request)
     record=native.run_isolated(out/'export_job/request.json',90)
-    revised=attach_automatic(copy.deepcopy(summary),out/'supplement',record.get('native_export'))
+    return attach_automatic(copy.deepcopy(summary),out/'supplement',record.get('native_export'))
+
+
+def retry(key):
+    m=core.model(key);summary_entry=m.get('summary')
+    if not summary_entry or not intact([summary_entry]):raise ValueError('No intact result to export')
+    out=core.folder(key)/'result_editions'/unique_id()
+    revised=export_saved(read(ROOT/summary_entry['path']),out)
     status=revised['automatic_native_outputs'];m['native_export_attempt']=status
     if status['status'] not in ('COMPLETE','COMPLETE_WITH_DIFFERENCES'):
         m.update(status='RESULTS_READY',phase='DONE',errors=[]);core.persist(m,'NATIVE_EXPORT_UNAVAILABLE',status);return
