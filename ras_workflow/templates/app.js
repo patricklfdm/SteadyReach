@@ -485,6 +485,7 @@ function render(){const m=current;rememberView({project:m.id,page:'model'});shel
  }
  renderPreparationActions(nextStep,preparation);
  const resources=details(screen,'Sources, assumptions and field requests','资料、假设与补测');
+ renderGaugeEvidence(resources,m.acquisition?.attempts||[]);
  if(!m.native_review&&typeof renderIntakeEvidence==='function')renderIntakeEvidence(resources,m);
  renderDecisionQueue(resources,m);
  const requests=siteEvidenceRequests(decisionFields(m.intake));

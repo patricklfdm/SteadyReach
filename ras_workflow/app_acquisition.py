@@ -1,5 +1,6 @@
 """Public-source attempts, local extraction and reviewable parameter candidates."""
 import copy
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import re
@@ -58,7 +59,7 @@ def discover(m,out):
             progress(m,'Retrying public river and road layers / 正在重新查询公开河网及道路')
             m['public_reach']=discover_reach(loc,out/'public_reach')
     progress(m,'Searching USGS source catalog / 正在查询 USGS 资料目录')
-    url=search_url(loc['latitude'],loc['longitude'])
+    url=search_url(loc['latitude'],loc['longitude'],m.get('model_type'))
     try:
         result=download.json(url);save(out/'search.json',result)
         links=[dict(title=r.get('title','USGS record'),url=CATALOG+r['id']) for r in result.get('items',[]) if re.fullmatch('[0-9a-f]{24}',r.get('id',''))]
@@ -75,10 +76,13 @@ def discover(m,out):
             attempts.append(lookup(loc,reach,out,download))
         except (OSError,ValueError,KeyError) as error:
             attempts.append(dict(route='CA_USGS_gage_frequency',status='LOOKUP_FAILED',error=str(error)))
-    if m.get('model_type')=='river':
-        from .early_gages import lookup as locate_gages
-        progress(m,'Checking nearby USGS boundary records / 正在检查附近测站与边界资料')
-        attempts.append(locate_gages(loc,out,Download(limit=4_000_000,timeout=8)))
+    from .early_gages import lookup as locate_gages
+    from .source_gauges import historic_crests, published_frequency
+    progress(m,'Finding published flood flows and historical crests / 正在查询测站洪水频率和历史洪峰')
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        noaa=pool.submit(historic_crests,loc,out,Download(limit=5_000_000,timeout=8))
+        gauges=locate_gages(loc,out,Download(limit=4_000_000,timeout=8),boundary_records=m.get('model_type')=='river')
+        attempts.extend([gauges,published_frequency(loc,out,Download(limit=5_000_000,timeout=8),gauges),noaa.result()])
     # A verified tabular provider. Other catalog records are not coerced into its schema.
     if not (41<=loc['latitude']<=43 and -74<loc['longitude']<-69):
         attempts.append(dict(route='MA_30_crossing_inventory',status='OUTSIDE_PROVIDER_COVERAGE'));return attempts,links
@@ -113,7 +117,18 @@ def analyze(key,network=False,reuse_failed=False):
         m.update(status='INPUTS_READY',phase='SOURCE_ANALYSIS_NOT_APPLICABLE');core.persist(m);return
     out=core.folder(key)/'source_analysis'/unique_id();out.mkdir(parents=True)
     old=snapshot(m);attempts=old.get('attempts',[]);links=old.get('links',[])
-    if network:attempts,links=discover(m,out)
+    location=read(ROOT/m['project']).get('location')
+    if network:
+        attempts,links=discover(m,out)
+    elif old.get('search_location') and old['search_location']!=location:
+        attempts,links=[],[]
+    else:
+        from .source_gauges import replay_search
+        attempts=[replay_search(a,location) for a in attempts]
+    if network and location and old.get('search_location')==location:
+        from .source_gauges import retain_failed_search
+        previous={a['route']:a for a in old.get('attempts',[])}
+        attempts=[retain_failed_search(a,previous.get(a['route']),old.get('created_utc')) for a in attempts]
     # Persist successful downloads before parsing; a bad document cannot erase them.
     core.persist(m)
     sp,p,d,c,g=objects(m);allowed={f['key']:f for f in intake.fields(c,g,m['scenario'])}
@@ -122,6 +137,10 @@ def analyze(key,network=False,reuse_failed=False):
                         if profile['id'].lower()=='q100'),None)
     flow_field=f'c.scenarios.{scenario_index}.profiles.{profile_index}.flow_cfs' if profile_index is not None else None
     candidates=[];documents=[];surveys=[];matches=[];cache={x['source']['sha256']:x for x in old.get('documents',[])}
+    profile_fields={profile['id'].upper():f'c.scenarios.{scenario_index}.profiles.{index}.flow_cfs'
+                    for index,profile in enumerate(c['scenarios'][scenario_index]['profiles'])}
+    reach_ref=m.get('public_reach')
+    reach_name=(read(ROOT/reach_ref['path']).get('river') or '') if reach_ref and intact([reach_ref]) else ''
     runtime=extract.runtime_signature()
     for candidate0 in old.get('candidates',[]):
         if candidate0.get('identified_points') and intact([candidate0['source']]) and candidate0.get('survey_settings_hash')==digest(m.get('survey_settings',{})):candidates.append(candidate0)
@@ -131,6 +150,20 @@ def analyze(key,network=False,reuse_failed=False):
         record['candidate']=digest(record);record['condition']=dict(en=basis,zh='资料提取候选：'+basis)
         candidates.append(record)
     for attempt in attempts:
+        if attempt.get('route')=='USGS_GageStats':
+            from .source_gauges import frequency_choices
+            from .california_flow import station_on_river
+            for match in frequency_choices(attempt['matches']):
+                applicable=(station_on_river(match['name'] or '',reach_name) if reach_name else match['distance_m']<=25)
+                if not applicable or not intact([match['source']]):
+                    continue
+                method={'WPK':'weighted','PK':'at-station','RPK':'regional regression'}[match['method']]
+                basis=(f"USGS GageStats {match['code']}, row {match['statistic_id']}, {method}; "
+                       f"{match['station']} ({match['name']}), {match['distance_m']} m from pin. "
+                       f"{match['citation']}. Verify reach, drainage area, regulation and study period before transfer.")
+                candidate(profile_fields.get('Q'+str(match['period'])),match['value'],basis,match['source'],
+                          'reported' if match['distance_m']<=25 else 'assumed',requires_applicability_review=True,
+                          gage_statistic=dict(station=match['station'],code=match['code'],id=match['statistic_id']))
         if attempt.get('route')=='CA_USGS_gage_frequency' and attempt.get('matches') and intact(attempt['sources']):
             matches_at_gages=attempt['matches']
             for match in matches_at_gages:
@@ -190,7 +223,18 @@ def analyze(key,network=False,reuse_failed=False):
                 for value in table_candidates(doc.get('tables',[]),scenario_index,profile_index):
                     candidate(value['field'],value['value'],value['basis'],entry,value['evidence_class'],
                               **{key:record for key,record in value.items() if key not in ('field','value','basis','evidence_class')})
-                for flow in extract.text_flows(doc.get('text','')):
+                from .hydrology import document_report
+                report=document_report(doc.get('text',''),location)
+                if report is not None:
+                    doc['streamstats']=report
+                    for row in report.get('profiles',[]):
+                        period=row['return_period_years']
+                        target=profile_fields.get(f'Q{period:g}')
+                        origin='inferred' if 'OCR' in doc.get('method','') else 'reported'
+                        basis=f"StreamStats peak-flow report, {row['aep']*100:g}% AEP; {row['quote']}. Verify pour point and regression applicability."
+                        candidate(target,row['flow_cfs'],basis,entry,origin,requires_applicability_review=True,
+                                  pour_point=report.get('reported_pour_point'),distance_m=report.get('project_distance_m'))
+                for flow in extract.text_flows(doc.get('text','')) if report is None else ():
                     candidate(flow_field,flow['value'],'Unverified document match: '+flow['excerpt']+'. Confirm the location, event and text against the original.',entry,'inferred' if 'OCR' in doc.get('method','') else 'reported')
                 for v in extract.text_parameters(doc.get('text',''),allowed):
                     origin='assumed' if v.get('evidence_class')=='assumed' else 'inferred' if 'OCR' in doc.get('method','') else 'reported'
@@ -219,10 +263,12 @@ def analyze(key,network=False,reuse_failed=False):
     if filled:intake.save_draft(sp,d)
     source_records=list(m['attachments'])
     for attempt in attempts:
-        source_records+=attempt.get('sources',[])
+        if attempt.get('status')!='SOURCE_CHANGED':
+            source_records+=attempt.get('sources',[])
+        source_records+=attempt.get('retry_sources',[])
         if attempt.get('source'):source_records.append(attempt['source'])
-    result=dict(schema='source_acquisition_1',created_utc=utc(),attempts=attempts,links=links,documents=documents,surveys=surveys,candidates=candidates,matches=matches,auto_filled=filled,
-        scope='Public USGS catalog, MA crossing inventory and coordinate-based effective FEMA FIS discovery. Local parameter/survey CSV, PDF text/layout tables and Windows OCR. Site applicability remains reviewable.',
+    result=dict(schema='source_acquisition_1',created_utc=utc(),search_location=location,attempts=attempts,links=links,documents=documents,surveys=surveys,candidates=candidates,matches=matches,auto_filled=filled,
+        scope='USGS catalog, GageStats peak frequencies, NOAA historical crests, MA crossing inventory and effective FEMA FIS. Local parameter/survey CSV, StreamStats report tables, PDF layout and Windows OCR. Site applicability remains reviewable.',
         sources=list({source['path']:source for source in source_records}.values()))
     save(out/'analysis.json',result)
     m.update(source_analysis=item(out/'analysis.json','source_extraction'),revision=m['revision']+1,status='INPUTS_READY',phase='REVIEW_SOURCE_CANDIDATES',errors=[])
@@ -245,7 +291,7 @@ def configure_survey(key,body):
 
 def route_for(field):
     key=field['key']
-    if '.flow_cfs' in key:return ('USGS inventory / effective FEMA FIS → location-labelled Q100 table or text → parameter CSV','USGS 站点表／有效 FEMA FIS → 带地点的 Q100 表格或文本 → 参数 CSV','Confirm drainage location and 1% AEP applicability; flow is not derived from DEM.','核对汇水地点及 1% AEP 适用性；DEM 不能确定设计流量。')
+    if '.flow_cfs' in key:return ('FEMA FIS, USGS GageStats, site inventory and StreamStats report tables','FEMA FIS、USGS GageStats、现场清单及 StreamStats 报告表','Match the profile probability, reach, method and drainage area. Use NOAA crest history for event comparisons.','核对工况概率、河段、统计方法和集水面积。NOAA 历史洪峰可用于事件对照。')
     if 'invert' in key:return ('Survey XYZ + datum → identify invert points → labelled parameter CSV → conditional map estimate','测量 XYZ＋基准 → 指认涵底测点 → 明确参数表 → 条件性地图估计','Crown/bed codes alone do not prove a buried invert. Select the actual point or retain an explicit assumption.','仅有管顶／河床代码不能证明埋藏涵底。需指认真实点或采用明确假设。')
     if any(s in key for s in ('_n','.mann','bottom_n_depth')):return ('Parameter CSV / source text → official roughness references','参数表／原文 → 官方糙率参考','Match material, vegetation and depth; photographs alone do not uniquely determine n.','匹配材质、植被和水深；照片不能唯一确定糙率。')
     if key.startswith('g.cross_sections.') or 'boundary_slopes' in key:return ('Survey points / DEM → section, bank and slope candidates → parameter CSV','测点／DEM → 断面、左右岸及坡度候选 → 参数表','Select exterior flow direction first, then generate terrain candidates and inspect uncertainty.','先确认外部流向，再生成地形候选并检查不确定项。')

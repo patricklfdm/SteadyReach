@@ -7,8 +7,9 @@ from .common import ROOT, finite, item, read, safe_path, save, utc
 from .evidence import verified_text
 
 NUM=r'(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
-OPTIONAL=rf'(?:{NUM}|--|N/A)'
-FLOW=re.compile(rf'(?P<aep>{NUM})-percent\s+AEP\s+flood\s+(?P<q>{NUM})\s+'
+DISCHARGE=rf'(?:\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|{NUM})'
+OPTIONAL=rf'(?:{DISCHARGE}|--|N/A)'
+FLOW=re.compile(rf'(?P<aep>{NUM})-percent\s+AEP\s+flood\s+(?P<q>{DISCHARGE})\s+'
                 rf'(?P<unit>ft\^3/s|ft³/s|m\^3/s|m³/s|cfs|cms)'
                 rf'(?:\s+(?P<pil>{OPTIONAL})\s+(?P<piu>{OPTIONAL})\s+(?P<asep>{OPTIONAL}))?\s*$',re.I|re.M)
 
@@ -32,11 +33,11 @@ def parse(blocks,site=None):
             end=text.find('Peak-Flow Statistics Citations',start)
             segment=text[start:end if end>=0 else len(text)]
             for m in FLOW.finditer(segment):
-                aep=float(m['aep'])/100;value=float(m['q']);unit=m['unit'].lower()
+                aep=float(m['aep'])/100;value=float(m['q'].replace(',',''));unit=m['unit'].lower()
                 if not finite(aep) or not finite(value) or not 0<aep<=1 or value<=0:raise ValueError('Invalid AEP or nonpositive flow')
                 factor=1/.3048**3 if unit in ['m^3/s','m³/s','cms'] else 1.
                 def optional(name):
-                    v=m[name];n=float(v) if v and re.fullmatch(NUM,v) else None
+                    v=m[name];n=float(v.replace(',','')) if v and re.fullmatch(DISCHARGE,v) else None
                     if n is not None and (not finite(n) or n<0):raise ValueError('Invalid prediction interval or standard error')
                     return n
                 lower,upper=optional('pil'),optional('piu')
@@ -78,6 +79,19 @@ def parse(blocks,site=None):
         required_unresolved_checks=dict(basin_match=None,regulation=None,urbanization=None,equation_scope=None,design_approval=None),
         required_flows={key:next((p['flow_cfs'] for p in profiles if abs(p['aep']-aep)<1e-10),None)
                         for key,aep in [('Q100',.01),('Q200',.005),('Q500',.002)]})
+
+
+def document_report(text, location):
+    """Route labelled StreamStats reports through the same parser as the CLI import."""
+    if 'Peak-Flow Statistics Flow Report' not in text:
+        return None
+    if text.count('Peak-Flow Statistics Flow Report')>1:
+        return dict(status='REVIEW_REPORT',profiles=[],
+                    applicability_review_items=['Multiple peak-flow tables. Identify the applicable region and table in the original.'])
+    try:
+        return parse([dict(text=text,locator='source document')],location)
+    except ValueError as error:
+        return dict(status='REVIEW_REPORT', profiles=[], applicability_review_items=[str(error)])
 
 
 def import_report(evidence_path,project_path,output):

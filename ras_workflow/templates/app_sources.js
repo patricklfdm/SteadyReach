@@ -1,5 +1,5 @@
 'use strict';
-const sourceStatus=s=>({FIS_ROW_SELECTED:tr('Selected FIS row','已采用 FIS 表行'),FIS_STREAM_MISMATCH:tr('Check roughness for the selected flow river','核对糙率与已选流量的河流'),FIS_SELECTION_CHANGED:tr('Check the previous FIS selection against current evidence','按当前资料重新核对已选 FIS 表行'),NOT_ATTEMPTED:tr('Not attempted yet','尚未尝试'),NO_EXTRACTED_VALUE:tr('Attempted · no unambiguous value','已尝试 · 无明确可用值'),CANDIDATE:tr('Candidate available','已有候选'),CONFLICT:tr('Values differ','数值冲突'),SOURCE_CHANGED:tr('Source changed · import again','来源已改变 · 请重新导入'),INSPECTED:tr('Inspected','已解析'),EXTRACTION_FAILED:tr('Extraction unavailable','暂无法提取'),NETWORK_FAILED:tr('Network request failed','网络请求失败'),SOURCE_LOOKUP_FAILED:tr('Source lookup needs review','资料查询需核查'),DOWNLOAD_LIMIT_REACHED:tr('Automatic download limit reached','已达到自动下载上限'),PUBLIC_DOWNLOAD_ACTION_REQUIRED:tr('Public download needs a browser step (no manager account)','公开下载需浏览器操作（无需管理账号）'),DOWNLOAD_FAILED:tr('Download failed · saved material retained','下载失败 · 已存资料保留'),FOUND_RECORDS:tr('Catalog records found','已找到目录记录'),NO_CATALOG_MATCH:tr('No catalog match','目录未匹配'),MATCH_CANDIDATE:tr('Nearby site candidate','邻近站点候选'),NO_MATCH_WITHIN_150_M:tr('No supported site within 150 m','150 米内未匹配支持站点'),OUTSIDE_PROVIDER_COVERAGE:tr('Outside this provider coverage','不在此资料源覆盖范围'),DOWNLOADED:tr('Downloaded','已下载'),CRS_AND_UNITS_REQUIRED:tr('Confirm survey CRS / units','需确认测量坐标系／单位'),COLUMN_MAPPING_REQUIRED:tr('Map column names','需匹配列名'),PARSED:tr('Survey points read','已读取测点')}[s]||s);
+const sourceStatus=s=>({SAVED_EVIDENCE:tr('Last lookup failed · using verified saved records','本次查询失败 · 使用已核验的历史副本'),NO_PUBLISHED_ESTIMATE:tr('No supported peak-frequency estimate','未找到支持的洪水频率估计'),NO_RECORDS:tr('No matching records','无匹配记录'),LOOKUP_FAILED:tr('Lookup failed','查询失败'),PARTIAL:tr('Some records unavailable','部分资料未取得'),CANDIDATES:tr('Records found','已找到资料'),FIS_ROW_SELECTED:tr('Selected FIS row','已采用 FIS 表行'),FIS_STREAM_MISMATCH:tr('Check roughness for the selected flow river','核对糙率与已选流量的河流'),FIS_SELECTION_CHANGED:tr('Check the previous FIS selection against current evidence','按当前资料重新核对已选 FIS 表行'),NOT_ATTEMPTED:tr('Not attempted yet','尚未尝试'),NO_EXTRACTED_VALUE:tr('Attempted · no unambiguous value','已尝试 · 无明确可用值'),CANDIDATE:tr('Candidate available','已有候选'),CONFLICT:tr('Values differ','数值冲突'),SOURCE_CHANGED:tr('Source changed · import again','来源已改变 · 请重新导入'),INSPECTED:tr('Inspected','已解析'),EXTRACTION_FAILED:tr('Extraction unavailable','暂无法提取'),NETWORK_FAILED:tr('Network request failed','网络请求失败'),SOURCE_LOOKUP_FAILED:tr('Source lookup needs review','资料查询需核查'),DOWNLOAD_LIMIT_REACHED:tr('Automatic download limit reached','已达到自动下载上限'),PUBLIC_DOWNLOAD_ACTION_REQUIRED:tr('Public download needs a browser step (no manager account)','公开下载需浏览器操作（无需管理账号）'),DOWNLOAD_FAILED:tr('Download failed · saved material retained','下载失败 · 已存资料保留'),FOUND_RECORDS:tr('Catalog records found','已找到目录记录'),NO_CATALOG_MATCH:tr('No catalog match','目录未匹配'),MATCH_CANDIDATE:tr('Nearby site candidate','邻近站点候选'),NO_MATCH_WITHIN_150_M:tr('No supported site within 150 m','150 米内未匹配支持站点'),OUTSIDE_PROVIDER_COVERAGE:tr('Outside this provider coverage','不在此资料源覆盖范围'),DOWNLOADED:tr('Downloaded','已下载'),CRS_AND_UNITS_REQUIRED:tr('Confirm survey CRS / units','需确认测量坐标系／单位'),COLUMN_MAPPING_REQUIRED:tr('Map column names','需匹配列名'),PARSED:tr('Survey points read','已读取测点')}[s]||s);
 function focusParameter(key){const input=document.getElementById('input-'+key);if(!input){notify(tr('Open the editable parameter list for this field.','请打开此字段的可编辑参数清单。'),true);return;}let p=input.parentElement;while(p){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement;}input.scrollIntoView({block:'center',behavior:'smooth'});input.focus({preventScroll:true});}
 function renderParameterNavigator(parent,fields){
  const box=el('section',undefined,'card parameter-nav');parent.append(box);
@@ -318,7 +318,7 @@ function renderFisSelection(parent) {
 }
 
 function showAcquisitionGaps(parent,acquisition){
- const gaps=(acquisition?.attempts||[]).filter(r=>r.status?.endsWith('_FAILED')||r.status==='PUBLIC_DOWNLOAD_ACTION_REQUIRED');
+ const gaps=(acquisition?.attempts||[]).filter(r=>r.status?.endsWith('_FAILED')||['SAVED_EVIDENCE','SOURCE_CHANGED','PARTIAL','PUBLIC_DOWNLOAD_ACTION_REQUIRED'].includes(r.status));
  if(!gaps.length)return false;
  const box=el('section',undefined,'warning');
  const heading=tr('Public sources needing attention on the last search','上次公开查询中需要留意的来源');
@@ -501,6 +501,45 @@ function renderIntakeEvidence(parent,edition){
   area.append(button('Freeze these sources','冻结本次资料',async()=>{const f=await api('intake-freeze',{id,token:v.token});notify(tr('Frozen and verified: ','资料已冻结并核验：')+f.archive.path);}));}),button('Replay last frozen intake offline','离线重放最近冻结资料',async()=>{const f=await api('intake-replay',{id});show(f.register,true);area.append(el('p',f.files+tr(' source references verified · ',' 份来源引用已核验 · ')+f.register_hash));}),area);
  if(edition.route==='survey')panel.append(button('Recover frozen original survey folder','恢复冻结的原始实测包',async()=>{const v=await api('intake-survey-copy',{id});notify(tr('Original survey folder ready: ','原始实测目录已恢复：')+v.folder);}));
 }
+function renderGaugeEvidence(parent,attempts){
+ const frequency=attempts.find(a=>a.route==='USGS_GageStats'),crests=attempts.find(a=>a.route==='NOAA_NWPS_crests');
+ if(!frequency&&!crests)return;
+ const rows=frequency?.matches||[],stations=crests?.stations||[];
+ const count=stations.reduce((n,s)=>n+s.events.length,0);
+ const box=details(parent,'Nearby flood records · '+rows.length+' frequency estimate'+(rows.length===1?'':'s')+' / '+count+' crest'+(count===1?'':'s'),
+  '附近洪水资料 · '+rows.length+' 条频率估计／'+count+' 条历史洪峰');
+ const original=(parent,source)=>{
+  const link=el('a',tr('Open saved source','打开已存原件'),'link');
+  link.href=sourceFileHref(source);link.target='_blank';link.rel='noopener';parent.append(link);
+ };
+ for(const attempt of [frequency,crests].filter(Boolean)){
+  const name=attempt===frequency?'USGS GageStats':'NOAA NWPS';
+  box.append(el('h3',name),el('p',sourceStatus(attempt.status)+(attempt.saved_at?' · '+attempt.saved_at:'')));
+  for(const message of attempt.failures||[])box.append(el('p',message,'warning'));
+  if(attempt===frequency){
+   box.append(el('p',tr('A published frequency estimate belongs to its gauge. Check the reach, drainage area, method and publication before using it in a profile.','频率估计属于原测站。采用前请核对河段、集水面积、统计方法和原出版物。')));
+   for(const source of attempt.sources||[]){
+    const records=rows.filter(r=>r.source.sha256===source.sha256);
+    if(!records.length)continue;
+    const first=records[0],title=first.station+' · '+first.name+' · '+first.distance_m+' m';
+    const site=details(box,title,title);
+    const methods={WPK:tr('Weighted','加权'),PK:tr('At station','测站频率'),RPK:tr('Regional regression','区域回归')};
+    table(site,[tr('Profile','工况'),tr('Method','方法'),'Q (cfs)',tr('Publication','出版物')],records.map(r=>['Q'+r.period,methods[r.method],r.value,r.citation]));
+    original(site,source);
+   }
+  }else{
+   box.append(el('p',tr('These historical readings are gauge stages. Check the event, original datum and discharge before comparing them with a model.','历史读数为测站水尺读数。与模型比较前请核对事件、当时的基准及对应流量。')));
+   for(const s of stations){
+    const title=s.lid+' · '+s.name+' · '+s.distance_m+' m';
+    const site=details(box,title,title);
+    table(site,[tr('Event (UTC)','事件（UTC）'),tr('Gauge stage','水尺读数'),tr('Event flow','事件流量'),tr('Old datum','旧基准'),tr('Source flag','原始标记')],
+     s.events.map(e=>[e.date,e.stage==null?'—':e.stage+' '+e.stage_unit,e.flow==null?'—':e.flow+' '+e.flow_unit,
+      e.old_datum===true?tr('Yes','是'):e.old_datum===false?tr('No','否'):'—',e.qualifier||'—']));
+    original(site,s.source);
+   }
+  }
+ }
+}
 function renderSources(parent){
  const a=current.acquisition,card=el('section',undefined,'card source-hub');parent.append(card);
  card.append(el('h2',tr('Find, import and inspect source material','查找、导入与核查资料')),el('p',tr('Local search and extraction retain the original files and identify parameter candidates. Automatic draft preparation fills supported values and labels estimates for the final review. Conflicting sources remain available for your choice.','在本机查询和提取资料，保留原件并识别参数候选。自动准备草稿会填入有依据的数值，并标注估计项供最终核对；来源冲突集中保留供选择。')));
@@ -536,7 +575,7 @@ function renderSources(parent){
   showAcquisitionGaps(card,a);
   renderFisSelection(card);
   const attempts=details(card,'Public search coverage and attempts','公开查询范围与尝试记录',false);
-  attempts.append(el('p',tr('Searches the USGS catalog, the supported Massachusetts crossing inventory, and effective FEMA FIS reports for the coordinate-matched community. Review source coverage, river location and applicable map revisions.','查询 USGS 目录、已支持的 Massachusetts 过水设施资料表，以及坐标所在社区的有效 FEMA FIS 报告。请核查来源覆盖范围、河流位置和相关地图修订。')));
+  attempts.append(el('p',tr('Checks USGS survey records, nearby USGS frequency estimates and NOAA crest history, supported crossing inventories, and effective FEMA FIS publications for the community.','按地点查询 USGS 测量资料、附近测站的 USGS 频率估计与 NOAA 洪峰记录、已支持的涵洞清单，以及所在社区的有效 FEMA FIS 报告。')));
   for(const r of a.attempts){const row=el('p',r.route+' · '+sourceStatus(r.status));if(r.error)row.append(el('small',' · '+r.error));if(r.url){const link=el('a',tr(' Open source ↗',' 查看来源 ↗'));link.href=r.url;link.target='_blank';link.rel='noreferrer';row.append(link);}attempts.append(row);}
   for(const r of a.links){const link=el('a',r.title);link.href=r.url;link.target='_blank';link.rel='noreferrer';const row=el('p');row.append(link);attempts.append(row);}
   const candidates=details(card,'Review source candidates ('+a.candidates.length+')','核查资料候选（'+a.candidates.length+'）',false);
@@ -546,6 +585,13 @@ function renderSources(parent){
   const docs=details(card,'Original documents and extracted text','原件与提取文本',false);
   for(const doc of a.documents){const f=doc.source,box=details(docs,f.original_name||f.path.split('/').at(-1),f.original_name||f.path.split('/').at(-1));const link=el('a',tr('Open original ↗','查看原件 ↗'));link.href=sourceFileHref(f);link.target='_blank';box.append(link,el('p',(doc.method||'')+' · '+sourceStatus(doc.status)));if(doc.coverage)box.append(el('p',doc.coverage.inspected_pages+' / '+doc.coverage.total_pages+tr(' pages inspected; OCR attempts ',' 页已尝试解析；OCR 尝试 ')+doc.coverage.ocr_pages));if(doc.error)box.append(el('p',doc.error,'warning'));for(const w of doc.warnings||[])box.append(el('p',typeof w==='string'?w:JSON.stringify(w),'warning'));if(doc.text)box.append(el('pre',doc.text));}
   for(const survey of a.surveys)renderSurvey(card,survey);
+  for(const doc of a.documents.filter(row=>row.streamstats)){
+   const report=doc.streamstats,name=doc.source.original_name;
+   const box=details(card,'StreamStats report · '+name,'StreamStats 报告 · '+name);
+   if(Number.isFinite(report.project_distance_m))box.append(el('p',tr('Distance to reported pour point','至报告汇水出口距离')+' · '+Math.round(report.project_distance_m)+' m'));
+   table(box,[tr('Profile','工况'),'Q (cfs)',tr('Original row','原始行')],report.profiles.map(p=>['Q'+p.return_period_years,p.flow_cfs,p.quote]));
+   for(const issue of report.applicability_review_items||[])box.append(el('p',issue,'muted'));
+  }
  }else if(current.attachments.length){const docs=details(card,'Saved source files','已保存的资料');for(const f of current.attachments){const p=el('p'),link=el('a',f.original_name||f.path.split('/').at(-1));link.href=sourceFileHref(f);link.target='_blank';p.append(link);docs.append(p);}}
 }
 function renderSurvey(parent,s){

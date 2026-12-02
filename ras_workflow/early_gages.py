@@ -10,11 +10,12 @@ from .review_evidence import WATER, gage_manuscript, rating
 from .terrain import bbox_for
 
 
-def lookup(location, out, download):
+def lookup(location, out, download, *, boundary_records=True):
     lat, lon = location['latitude'], location['longitude']
     box = ','.join(str(v) for v in bbox_for(lat,lon,2000))
     url = query('monitoring-locations', bbox=box, limit=200)
-    result = dict(route='USGS_boundary_records',status='UNAVAILABLE',sources=[],stations=[],failures=[])
+    result = dict(route='USGS_boundary_records' if boundary_records else 'USGS_streamgages',
+                  status='UNAVAILABLE',sources=[],stations=[],failures=[])
 
     def fetch(name, address):
         raw = download.get(address)
@@ -46,7 +47,8 @@ def lookup(location, out, download):
     except (OSError,KeyError,ValueError,TypeError) as error:
         result['failures'].append(str(error))
         return result
-    for row in result['stations'][:2]:
+    boundary_stations = result['stations'][:2] if boundary_records else []
+    for row in boundary_stations:
         station = row['station']
         for kind,address,reader in (
             ('rating',WATER+'/stac-files/ratings/USGS.'+station+'.exsa.rdb',lambda raw:rating(raw,station,{})),

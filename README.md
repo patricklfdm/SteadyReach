@@ -30,6 +30,7 @@ The Results screen assigns a handoff level, identifies the limiting sections and
 - River wet-end repairs can run within a confirmed width and round limit, using each actual calculation to extend DEM ends and export final reports and both packages. [Repair batch guide](docs/RESULTS_REVIEW_EN.md#automatic-wet-end-repair-batches).
 - Continue directly from a computed repair or spacing case. The new editable revision carries its actual geometry and input sources, prepares joint DEM/bank changes, and presents one full parameter confirmation before the next calculation. [Continuation steps](docs/RESULTS_REVIEW_EN.md#continue-from-a-computed-case).
 - Queries USGS DEMs for U.S. locations, prepares terrain, samples cross sections and proposes bank positions.
+- Searches nearby gauges for published USGS flood-frequency estimates and NOAA historical crests. Open **Sources, assumptions and field requests** to inspect the gauge, statistics, event records and saved originals before adopting a flow.
 - Ranks bank pairs across adjacent sections, preserves manual controls and flags interpolation or unstable choices. Revision results show verified water-level changes at every matching section and changes in warning coverage.
 - Imports a supported existing steady model, or builds a model from entered and terrain-derived inputs.
 - Labels suggested/estimated values and leaves unsupported mandatory inputs empty. All no-model numerical fields can be edited before one final confirmation.

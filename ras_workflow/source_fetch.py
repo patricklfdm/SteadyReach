@@ -12,7 +12,8 @@ from html.parser import HTMLParser
 from pathlib import PurePosixPath
 
 ALLOWED = ('usgs.gov', 'sciencebase.gov', 'amazonaws.com', 'fema.gov',
-           'hydro.nationalmap.gov', 'tigerweb.geo.census.gov', 'geospatial.sec.usace.army.mil')
+           'hydro.nationalmap.gov', 'tigerweb.geo.census.gov', 'geospatial.sec.usace.army.mil',
+           'api.water.noaa.gov')
 
 def public_url(url):
     p = urllib.parse.urlsplit(url)
@@ -178,6 +179,7 @@ CATALOG = 'https://www.sciencebase.gov/catalog/item/'
 MA_RELEASE = '6a5fd9261ba49b6a914ce2d1'
 MA_SURVEY = '6a6266c11ba49bb7d9d0603a'
 
-def search_url(lat, lon):
+def search_url(lat, lon, model_type='culvert'):
     spatial=json.dumps({'type':'Polygon','coordinates':[[[lon-.01,lat-.01],[lon+.01,lat-.01],[lon+.01,lat+.01],[lon-.01,lat+.01],[lon-.01,lat-.01]]]},separators=(',',':'))
-    return 'https://www.sciencebase.gov/catalog/items?'+urllib.parse.urlencode({'format':'json','max':10,'q':'culvert survey','filter':'spatialQuery='+spatial})
+    terms = 'bathymetry OR "cross sections" OR "channel survey"' if model_type=='river' else 'culvert survey'
+    return 'https://www.sciencebase.gov/catalog/items?'+urllib.parse.urlencode({'format':'json','max':10,'q':terms,'filter':'spatialQuery='+spatial})
