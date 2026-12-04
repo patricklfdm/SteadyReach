@@ -9,6 +9,21 @@ def sensitivity_peak(data):
     return max(rows,key=lambda r:abs(r['signed_peak_ft']),default=None)
 
 
+def edition_tests(data,cn):
+    """Summarize only comparisons bound to this selected edition by the generator."""
+    rows=data.get('edition_sensitivity') or []
+    values=[r['max_abs_matched_xs_change_ft'] for r in rows if finite(r.get('max_abs_matched_xs_change_ft'))]
+    if values:
+        yield (f'本版有 {len(values)} 项单因素试算，共同断面最大绝对水位差为 {max(values):.3f} ft。' if cn else
+               f'Across {len(values)} single-factor trials of this edition, the largest absolute stage change at a common station was {max(values):.3f} ft.')
+    for row in data.get('edition_spacing') or []:
+        deltas=row.get('last_two_max_xs_deltas_ft') or []
+        if len(deltas)==2 and all(finite(x) for x in deltas):
+            values=' / '.join(f'{x:.3f}' for x in deltas)
+            yield (f"{row['profile']} 局部两级加密的最大水位差依次为 {values} ft。区间和判据见选版说明。" if cn else
+                   f"{row['profile']} local refinement produced successive maximum stage differences of {values} ft. See the selection review for coverage and criteria.")
+
+
 def add(document,data,cn):
     s=data['summary'];h=s['hydraulics']
     tr=lambda en,zh:zh if cn else en
@@ -94,6 +109,8 @@ def add(document,data,cn):
     if peak:
         document.add_paragraph(tr('Largest tested parameter sensitivity','已测试参数中的最大水位变幅')+
             f" · {peak['profile']} / {peak['case']} · RS {peak['peak_rs']} · {peak['signed_peak_ft']:+.3f} ft")
+    elif data.get('edition_sensitivity') or data.get('edition_spacing'):
+        for line in edition_tests(data,cn):document.add_paragraph(line)
     elif not change:
         document.add_paragraph(tr('Site sensitivity has yet to be quantified in this edition.','本版尚无可量化的场地敏感性结果。'))
     decision=comparison.get('decision')

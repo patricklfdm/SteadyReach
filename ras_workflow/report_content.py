@@ -262,6 +262,9 @@ def build(data, plots, folder, language='en', detail='full', details=None):
                   row['profile']+'：候选涵前水位'+direction+'，绝对变化 '+num(abs(delta),3)+' ft；匹配断面最大绝对水位差 '+num(row['max_matched_xs_delta_wse_ft'],3)+' ft。归因前须核对输入变化及几何对应关系。')
         if full:
             for fig in plots['comparisons']:picture(fig,'Verified comparison of matched sections','同源核验后的匹配断面水位差对比')
+    elif data.get('edition_sensitivity') or data.get('edition_spacing'):
+        from .report_decision import edition_tests
+        for line in edition_tests(data,cn):d.add_paragraph(line)
     else:p('No verified sensitivity or refinement comparison is attached. Numerical convergence and a sensitivity envelope are not established here.',
            '本报告未附可核验的敏感性或加密对比，因此不声称已验证数值收敛或建立敏感性包络。')
     if full:
@@ -347,6 +350,10 @@ def generate(summary_path,folder,culvert_details=None,comparisons=(),context=Non
         if decision['selected_summary']!=item(summary_path):
             raise ValueError('Edition ranking and report belong to different solver outputs.')
         data['automatic_decision']=automatic_decision
+        if decision.get('sensitivity_baseline')==decision['selected_summary'] and decision.get('sensitivity'):
+            data['edition_sensitivity']=decision['sensitivity']
+        if decision.get('spacing_baseline')==decision['selected_summary'] and decision.get('spacing'):
+            data['edition_spacing']=decision['spacing']
         data['sources'].append(automatic_decision)
     plots=figures(data,folder/'figures')
     plots['zh-CN']=figures(data,folder/'figures'/'zh-CN','zh-CN')

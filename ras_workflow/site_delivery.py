@@ -204,7 +204,7 @@ def cached_imagery(package,crs,bounds,allow_new_extent=False):
                 requested_map_bounds=list(bounds),coverage=inherited_coverage or 'MATCHING_MAP_EXTENT',previous_receipt=item(receipt),previous_manifest=item(package/'PACKAGE_MANIFEST.json'),network_requests=0)
 
 
-def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False,*,automatic_decision=None,selected_reports=None):
+def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False,*,automatic_decision=None,selected_reports=None,install_prepared_maps=None):
     summary_path=safe_path(ROOT,summary_path);summary=read(summary_path);c=summary['configuration'];h=summary.get('hydraulics')
     if not h:raise ValueError('A verified actual solver run is required for a computed delivery')
     from .report_data import collect
@@ -314,6 +314,10 @@ def generate(summary_path,output,reuse_package=None,refresh_imagery_extent=False
         mapped=False;terrain_config=c.get('terrain',{})
         if terrain_config.get('mode')=='not_applicable' or settings.get('mapping_enabled',True) is False:
             result['issues'].append('Mapping not requested or no reviewed georeferenced terrain; native-only packages, no Mapper/GIS exhibit claimed.')
+        elif install_prepared_maps is not None:
+            install_prepared_maps(full,minimal,project,summary,settings)
+            spatial.check_references(full)
+            mapped=True
         else:
             geometry=read(safe_path(cp.parent,c['geometry'])) if c.get('geometry') else {}
             crs_value=settings.get('horizontal_crs') or geometry.get('horizontal_crs')

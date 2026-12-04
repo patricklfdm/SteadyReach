@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "files": {
+    "flowlines.json": {
+      "origin": "https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/6/query?f=json&geometry=-107.0269%2C37.2504%2C-106.9862%2C37.2829&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=true&where=ftype+IN+%28460%2C558%29&outFields=OBJECTID%2Cgnis_name%2Cpermanent_identifier%2Cflowdir%2Cftype",
+      "sha256": "322ce7fd7c475c2014a1c1c0d345bd947633877d7a603181d9826c136f322129",
+      "bytes": 84419
+    },
+    "roads_2.json": {
+      "origin": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/2/query?f=json&geometry=-107.0269%2C37.2504%2C-106.9862%2C37.2829&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=true&where=MTFCC+IN+%28%27S1100%27%2C%27S1200%27%2C%27S1400%27%29&outFields=OBJECTID%2CNAME%2CMTFCC",
+      "sha256": "32266f1749f3e132707f6e515a6352ea85c31707b3af510720e2caa31ebee0b1",
+      "bytes": 425
+    },
+    "roads_6.json": {
+      "origin": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/6/query?f=json&geometry=-107.0269%2C37.2504%2C-106.9862%2C37.2829&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=true&where=MTFCC+IN+%28%27S1100%27%2C%27S1200%27%2C%27S1400%27%29&outFields=OBJECTID%2CNAME%2CMTFCC",
+      "sha256": "a169a47f06e0eabdd06e64e2234fb0e8fc14debbf4a91ed2964cabf6f6055925",
+      "bytes": 166175
+    },
+    "roads_8.json": {
+      "origin": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/8/query?f=json&geometry=-107.0269%2C37.2504%2C-106.9862%2C37.2829&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=true&where=MTFCC+IN+%28%27S1100%27%2C%27S1200%27%2C%27S1400%27%29&outFields=OBJECTID%2CNAME%2CMTFCC",
+      "sha256": "a67abd8e2e421d0d2cbfa7af201d13b1d54ff839f0c8c32ce74a0d59427c5770",
+      "bytes": 291319
+    },
+    "08007CV000B.pdf": {
+      "origin": "https://msc.fema.gov/portal/downloadProduct?productID=08007CV000B",
+      "sha256": "4772bd528bfa0b9159681db74ae72eacf82a8a27b1ca433bb53fbcfbc90218c1",
+      "bytes": 7724540
+    },
+    "catalog.json": {
+      "origin": "https://tnmaccess.nationalmap.gov/api/v1/products",
+      "sha256": "a24a624dd660b92c12313aeae736314327ee816435d6f961f3ed17cd1fd1f969",
+      "bytes": 4582
+    },
+    "elevation.tif": {
+      "origin": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_Southwest_NRCS_2018_D18/TIFF/USGS_1M_13_x32y413_CO_Southwest_NRCS_2018_D18.tif",
+      "sha256": "fef221902283cba115db2001f71c8337e6eca6b13557f4b3a31ddfbbff0a2309",
+      "bytes": 13330170,
+      "parent_sha256": "6d3b1ef15cf6c7954271ec12449dcae6a983ca474a5abe972d4611a2f1a0e532",
+      "product": "USGS 1 Meter 13 x32y413 CO_Southwest_NRCS_2018_D18",
+      "processing": "Native grid window, no resampling",
+      "unit": "m",
+      "datum": "NAVD88"
+    },
+    "aerial.tif": {
+      "origin": "USGS / USDA NAIP; catalog source years 2019",
+      "sha256": "1c76a81eb8ebb49475c39194d00ae33aba7615af73e5c01f3c333a50a9e8ab6d",
+      "bytes": 6552883
+    },
+    "aerial_source.json": {
+      "origin": "Archived imagery acquisition receipt",
+      "sha256": "a88865ccc153f992ca270b90094732608612d8f351e5a963b6ecae9700c63ae2",
+      "bytes": 9414
+    }
+  },
+  "bounds_lonlat": [
+    -107.019,
+    37.256,
+    -106.995,
+    37.277
+  ]
+}
